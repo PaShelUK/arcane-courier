@@ -3,13 +3,16 @@
 
 const DAY_MS = 86400000;
 const HARD_ZONE = 3;
+const SETTLE_S = 300; // pulse lags effort, so the first minutes say little about fitness
+const BAND_MIN_S = 180;
 
 /** Accumulates one ride from the telemetry stream. */
 export class RideStats {
-  #s = { pedalS: 0, revs: 0, peakRpm: 0, bpmS: 0, beats: 0, peakBpm: 0, hardS: 0 };
+  #s = { pedalS: 0, revs: 0, peakRpm: 0, bpmS: 0, beats: 0, peakBpm: 0, hardS: 0, totalS: 0, bands: {} };
 
   add({ smoothedRpm, bpm, hrZone, isCoasting, dt }) {
     const s = this.#s;
+    s.totalS += dt;
     s.peakRpm = Math.max(s.peakRpm, smoothedRpm);
     if (!isCoasting) {
       s.pedalS += dt;
@@ -20,6 +23,11 @@ export class RideStats {
       s.bpmS += dt;
       s.beats += (bpm / 60) * dt;
       s.peakBpm = Math.max(s.peakBpm, bpm);
+      if (!isCoasting && s.totalS > SETTLE_S) {
+        const band = (s.bands[Math.floor(smoothedRpm / 10) * 10] ??= { s: 0, beats: 0 });
+        band.s += dt;
+        band.beats += (bpm / 60) * dt;
+      }
     }
   }
 
@@ -33,6 +41,8 @@ export class RideStats {
       peakRpm: s.peakRpm,
       avgBpm: s.bpmS ? (s.beats * 60) / s.bpmS : null,
       peakBpm: s.peakBpm || null,
+      // Average pulse in each 10 RPM band held for at least three minutes, e.g. { 70: 134 }.
+      pulseAt: Object.fromEntries(Object.entries(s.bands).filter(([, b]) => b.s >= BAND_MIN_S).map(([rpm, b]) => [rpm, (b.beats * 60) / b.s])),
     };
   }
 }
@@ -84,6 +94,22 @@ function longestGapDays(rides) {
   return days.reduce((most, d, i) => (i ? Math.max(most, d - days[i - 1]) : 0), 0);
 }
 
+/** Pulse at the cadence band the rider uses most, ride by ride. Falling at similar resistance means getting fitter. */
+export function pulseTrend(rides, count = 12) {
+  const bands = {};
+  for (const r of rides) for (const [rpm, bpm] of Object.entries(r.pulseAt ?? {})) (bands[rpm] ??= []).push({ bpm, endedAt: r.endedAt });
+  const [rpm, points] = Object.entries(bands).sort((a, b) => b[1].length - a[1].length)[0] ?? [0, []];
+  return { rpm: Number(rpm), points: points.slice(-count) };
+}
+
+/** Average cadence of the last five rides, for setting targets that fit this rider. */
+export function usualRpm(rides) {
+  const recent = rides.filter((r) => r.avgRpm).slice(-5);
+  return recent.length ? total(recent, 'avgRpm') / recent.length : 70;
+}
+
+export const finishedCount = (rides) => rides.filter(finished).length;
+
 const max = (list) => Math.max(0, ...list);
 
 /** They reward turning up and steady effort. None can be lost, and none punishes a missed day. */
@@ -99,6 +125,7 @@ export function achievements(rides) {
     ['Beat the Old Route', 'Go farther than your best at that length', personalBests(rides), 1],
     ['Steady Legs', 'Average 70 RPM over a full shift', max(done.map((r) => r.avgRpm ?? 0)), 70],
     ['Stoke the Furnace', 'Spend 20 minutes in zone 3 or above in one ride', max(rides.map((r) => r.hardMinutes ?? 0)), 20],
+    ['Good as Your Word', 'Complete 5 contracts', rides.filter((r) => r.contractDone).length, 5],
     ['The Long Haul', 'Finish a 60-minute shift', max(done.map((r) => r.plannedMinutes)), 60],
     ['Thousand-Minute Courier', 'Ride 1,000 minutes in all', total(rides, 'minutes'), 1000],
   ].map(([name, how, have, need]) => ({ name, how, have: Math.min(have, need), need, earned: have >= need - 0.05 }));

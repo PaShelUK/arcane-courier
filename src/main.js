@@ -1,12 +1,12 @@
 import { Timer } from 'three';
 import { Telemetry } from './shell/telemetry.js';
 import { pairCadence, pairHeartRate } from './shell/bluetooth.js';
-import { SaveBank, parseSave } from './shell/save.js';
+import { SaveBank, parseSave, ghostKey } from './shell/save.js';
 import { keepAwake, letSleep } from './shell/wakelock.js';
-import { RideStats, achievements, compareWithLast } from './shell/log.js';
+import { RideStats, achievements, compareWithLast, usualRpm, finishedCount } from './shell/log.js';
 import { drawLog } from './logscreen.js';
-import { sampleRides } from './sample.js';
-import { mount } from './cartridges/courier/index.js';
+import { sampleRides, sampleGhost } from './sample.js';
+import { mount, TRACE_STEP_S } from './cartridges/courier/index.js';
 
 const $ = (id) => document.getElementById(id);
 const bank = new SaveBank();
@@ -17,7 +17,7 @@ timer.connect(document); // no time jump after the tab was hidden
 
 const CHECKPOINT_S = 10;
 
-let ride = null; // { plannedMinutes, elapsed, desk, stats, checkpointIn } during a shift
+let ride = null; // { plannedMinutes, elapsed, desk, stats, checkpointIn, trace } during a shift
 const sensors = { cadence: 'none', hr: 'none' };
 
 // --- Menu ---------------------------------------------------------------
@@ -29,6 +29,7 @@ function showBank() {
     ? `${rides.length} ${rides.length === 1 ? 'shift' : 'shifts'} ridden, ${km.toFixed(1)} km in all.`
     : 'No shifts ridden yet.';
   $('max-hr').value = bank.data.profile.maxHr;
+  $('spoken').checked = bank.data.profile.spokenCalls;
 }
 
 function say(text) {
@@ -54,6 +55,11 @@ $('max-hr').addEventListener('change', (e) => {
   if (e.target.validity.valid && e.target.value) bank.data.profile.maxHr = Number(e.target.value);
   bank.write();
   showBank();
+});
+
+$('spoken').addEventListener('change', (e) => {
+  bank.data.profile.spokenCalls = e.target.checked;
+  bank.write();
 });
 
 $('export').addEventListener('click', () => {
@@ -206,8 +212,17 @@ $('check').addEventListener('close', () => {
   if ($('check').returnValue !== 'go') return;
   const durationMinutes = Number(document.querySelector('[name=minutes]:checked').value);
   const { unlockedDistricts, activeUpgrades } = bank.data;
-  ride = { plannedMinutes: durationMinutes, elapsed: 0, desk: !telemetry.cadence, stats: new RideStats(), checkpointIn: CHECKPOINT_S };
-  cartridge.startShift({ durationMinutes, unlockedDistricts, activeUpgrades });
+  const desk = !telemetry.cadence;
+  const past = bank.data.history.filter((h) => h.desk === desk);
+  ride = { plannedMinutes: durationMinutes, elapsed: 0, desk, stats: new RideStats(), checkpointIn: CHECKPOINT_S, trace: [0] };
+  cartridge.startShift({
+    durationMinutes, unlockedDistricts, activeUpgrades,
+    ghost: bank.data.ghosts[ghostKey(durationMinutes, desk)] ?? (import.meta.env.VITE_PREVIEW ? sampleGhost(durationMinutes) : null),
+    ridesSoFar: past.length,
+    finishedShifts: finishedCount(past),
+    usualRpm: usualRpm(past),
+    spokenCalls: bank.data.profile.spokenCalls,
+  });
   document.body.dataset.screen = 'ride';
   say('');
   document.documentElement.requestFullscreen?.().catch(() => {}); // nice to have
@@ -231,7 +246,9 @@ function finish(summary) {
   const { desk } = ride;
   const record = rideRecord();
   const before = achievements(realRides());
-  const logged = bank.recordShift(summary, record);
+  const { note: story, ...figures } = summary;
+  const whole = record.minutes === ride.plannedMinutes;
+  const logged = bank.recordShift(figures, record, whole ? [...ride.trace.slice(0, record.minutes * 60 / TRACE_STEP_S), figures.distanceKm] : null);
   const earned = achievements(realRides()).filter((a, i) => a.earned && !before[i].earned);
   ride = null;
   letSleep();
@@ -240,17 +257,26 @@ function finish(summary) {
   document.body.dataset.screen = 'menu';
   showBank();
   const result = `${desk ? 'Desk test' : 'Shift'} over: ${Math.round(record.minutes)} min, ${summary.distanceKm.toFixed(1)} km.`;
-  const note = !logged ? 'Rides under a minute are not logged.' : desk ? '' : compareWithLast(realRides());
-  openLog(`${result} ${note}`, earned);
+  const notes = logged
+    ? [desk ? '' : compareWithLast(realRides()), figures.contractDone ? 'Contract complete.' : '', story]
+    : ['Rides under a minute are not logged.'];
+  openLog([result, ...notes].filter(Boolean).join(' '), earned);
   warnIfUnsaved();
 }
 
+const minSec = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
 function drawHud(t) {
   const left = Math.max(0, Math.ceil(ride.plannedMinutes * 60 - ride.elapsed));
-  $('clock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('clock').textContent = minSec(left);
   $('hud-rpm').firstChild.textContent = Math.round(t.smoothedRpm);
   $('hud-hr').firstChild.textContent = t.bpm ?? t.hrZone;
   $('hud-hr').lastChild.textContent = t.bpm ? `BPM, zone ${t.hrZone}` : 'Effort zone';
+  const { call, gapM, contract } = cartridge.status();
+  $('hud-call').textContent = call;
+  $('hud-ghost').textContent = gapM === null ? '' : Math.abs(gapM) < 10 ? 'Level with your ghost' : `${Math.round(Math.abs(gapM))} m ${gapM > 0 ? 'ahead of' : 'behind'} your ghost`;
+  $('hud-contract').textContent = !contract ? '' : contract.seconds >= contract.needed ? 'Contract complete'
+    : `${contract.target}: ${minSec(contract.seconds)} of ${minSec(contract.needed)}`;
   $('hud-message').textContent = sensors.cadence === 'lost' ? 'Cadence sensor lost. Reconnecting'
     : sensors.cadence === 'wrong-mode' ? 'Sensor is in speed mode'
     : !awake && ride.elapsed < 10 ? 'Screen may sleep on this device' : '';
@@ -264,6 +290,7 @@ function frame(now) {
   if (ride) {
     ride.elapsed += t.dt;
     ride.stats.add(t);
+    while (ride.elapsed >= ride.trace.length * TRACE_STEP_S) ride.trace.push(Number(cartridge.distanceKm().toFixed(4)));
     ride.checkpointIn -= realDt;
     if (ride.checkpointIn < 0) {
       ride.checkpointIn = CHECKPOINT_S;

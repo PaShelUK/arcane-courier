@@ -29,6 +29,8 @@
     <label><input type="radio" name="minutes" value="60"><span>60 min</span></label>
   </fieldset>
 
+  <label class="check"><input id="spoken" type="checkbox"> Speak the radio calls aloud</label>
+
   <button id="start">Start shift</button>
   <button id="open-log">Ride log and achievements</button>
 
@@ -44,7 +46,12 @@
   <p id="clock"></p>
   <p class="stat" id="hud-rpm"><b></b><span>RPM</span></p>
   <p class="stat" id="hud-hr"><b></b><span></span></p>
-  <p id="hud-message" role="status"></p>
+  <div id="hud-lines">
+    <p id="hud-contract"></p>
+    <p id="hud-ghost"></p>
+    <p id="hud-message" role="status"></p>
+    <p id="hud-call"></p>
+  </div>
   <button id="end" class="quiet">End shift</button>
 </div>
 
@@ -80,6 +87,8 @@
   <div data-part="figures"></div>
   <h3>Minutes each week, by weeks ago</h3>
   <ol data-part="weeks"></ol>
+  <h3>Your pulse at the same cadence</h3>
+  <div data-part="pulse"></div>
   <h3>Achievements</h3>
   <ul data-part="badges"></ul>
   <h3>Rides</h3>

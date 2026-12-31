@@ -76,7 +76,18 @@ export class CourierAudio {
     src.stop(t + 5);
   }
 
+  /** Uses the device's own voice, so there is nothing to download. Silent where there is none. */
+  speak(words) {
+    if (!globalThis.speechSynthesis) return;
+    const line = new SpeechSynthesisUtterance(words.replace('RPM', 'R P M').replace('+', ' or more'));
+    line.lang = 'en-GB';
+    line.rate = 0.95;
+    line.pitch = 0.8;
+    speechSynthesis.speak(line);
+  }
+
   close() {
+    globalThis.speechSynthesis?.cancel();
     document.removeEventListener('visibilitychange', this.#followVisibility);
     this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3);
     setTimeout(() => this.ctx.close(), 1500);

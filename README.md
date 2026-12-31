@@ -25,5 +25,7 @@ Pushing to `main` publishes it with GitHub Pages (Settings > Pages > Source: Git
 - A paired sensor overrides the simulator. Desk test rides are logged but never earn anything.
 - Achievements live in `src/shell/log.js` and are recalculated from the saved rides, so their rules can change safely.
 - A ride is checkpointed every 10 seconds and recovered on the next load if Chrome was closed.
+- Each finished ride becomes the ghost for that shift length. Desk tests race their own ghosts.
+- Contracts (`contracts.js`) and radio chapters (`story.js`) belong to the cartridge; one of each per shift.
 - Quality steps down when frames average below 45 FPS. Add `?quality=high` to stop that.
-- Deliveries, brass marks and trophies return zero until their rules are specified.
+- Deliveries, brass marks and cartridge trophies return zero until their rules are specified.

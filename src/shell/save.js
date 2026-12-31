@@ -5,12 +5,13 @@ const STATS = ['pedalMinutes', 'hardMinutes', 'avgRpm', 'peakRpm', 'avgBpm', 'pe
 
 const fresh = () => ({
   version: 1,
-  profile: { maxHr: 180 },
+  profile: { maxHr: 180, spokenCalls: true },
   brassMarks: 0,
   unlockedDistricts: [],
   activeUpgrades: [],
   trophies: [],
   history: [],
+  ghosts: {}, // latest finished ride per shift length, as distance traces
 });
 
 const isStrings = (a) => Array.isArray(a) && a.every((x) => typeof x === 'string');
@@ -25,10 +26,17 @@ export function parseSave(text) {
     && isStrings(s.unlockedDistricts) && isStrings(s.activeUpgrades) && isStrings(s.trophies)
     && Array.isArray(s.history)
     && s.history.every((h) => h && !Number.isNaN(Date.parse(h.endedAt)) && isCount(h.minutes) && isCount(h.distanceKm)
-      && isCount(h.plannedMinutes) && STATS.every((k) => h[k] == null || isCount(h[k])));
+      && isCount(h.plannedMinutes) && STATS.every((k) => h[k] == null || isCount(h[k]))
+      && Object.values(h.pulseAt ?? {}).every(isCount))
+    && Object.values(s.ghosts ?? {}).every((g) => Array.isArray(g) && g.length > 1 && g.every(isCount));
   if (!ok) throw new Error('That file is not a Night-Shift backup.');
+  s.ghosts ??= {}; // backups made before ghosts existed
+  s.profile.spokenCalls ??= true;
   return s;
 }
+
+/** Desk tests race desk ghosts, so a slider run never becomes the ghost of a real ride. */
+export const ghostKey = (minutes, desk) => `${desk ? 'desk-' : ''}${minutes}`;
 
 export class SaveBank {
   data = fresh();
@@ -90,12 +98,13 @@ export class SaveBank {
   }
 
   /** Desk test rides are logged but earn nothing, so testing never inflates real progress. */
-  recordShift(summary, ride) {
+  recordShift(summary, ride, trace) {
     if (ride.minutes < MIN_MINUTES) {
       this.storage?.removeItem(RIDE_KEY);
       return false;
     }
     this.data.history.push({ ...summary, ...ride, endedAt: new Date().toISOString() });
+    if (trace) this.data.ghosts[ghostKey(ride.plannedMinutes, ride.desk)] = trace;
     if (!ride.desk) {
       this.data.brassMarks += summary.brassMarksEarned;
       this.data.trophies = [...new Set([...this.data.trophies, ...summary.trophiesUnlocked])];

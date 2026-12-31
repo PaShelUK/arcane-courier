@@ -48,15 +48,18 @@ h1 { font: 600 clamp(44px, 7vw, 64px)/.88 'Grenze Gotisch', serif; text-wrap: ba
 .stat span { font-size: clamp(24px, 4vh, 34px); color: var(--soft); }
 #hud-rpm { left: 30px; }
 #hud-hr { right: 30px; text-align: right; }
-#hud-message { position: absolute; top: clamp(76px, 12vh, 110px); left: 16px; right: 16px; text-align: center; font-size: 30px; color: var(--fire); }
+#hud-lines { position: absolute; top: clamp(66px, 11vh, 100px); left: 16px; right: 16px; text-align: center; font-size: clamp(22px, 3.4vh, 30px); line-height: 1.15; }
+#hud-ghost { color: #b9f0e6; }
+#hud-message { color: var(--fire); }
+#hud-call { margin: 14px auto 0; max-width: 17em; font-size: clamp(32px, 5.6vh, 52px); line-height: 1.05; text-wrap: balance; }
 #end { position: absolute; top: 14px; left: 14px; pointer-events: auto; text-shadow: none; }
 
 #desk-toggle { position: fixed; top: 14px; right: 14px; }
 #desk { position: fixed; top: 72px; right: 14px; width: min(340px, calc(100% - 28px)); padding: 16px; border-radius: 6px; background: rgb(10 20 30 / .96); display: grid; gap: 12px; }
 #desk output { float: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 #desk input[type=range] { width: 100%; height: 36px; margin: 0; accent-color: var(--fire); }
-#desk .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-#desk .check input { width: 24px; height: 24px; accent-color: var(--fire); }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check input { width: 24px; height: 24px; accent-color: var(--fire); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .row button { flex: 1 0 auto; padding: 8px 10px; white-space: nowrap; }
 .row [aria-pressed=true] { background: var(--ink); color: var(--night); font-weight: 700; }
@@ -90,6 +93,11 @@ h2 { margin: 0 0 14px; font-size: 32px; line-height: 1; }
 .track i { flex: 0 1 auto; width: min(24px, 70%); border-radius: 4px 4px 0 0; background: #8b9fae; }
 .now .track i { background: var(--fire); }
 .now .when { color: var(--ink); font-weight: 700; }
+[data-part=pulse] svg { display: block; width: 100%; height: 170px; overflow: visible; }
+[data-part=pulse] polyline { fill: none; stroke: var(--fire); stroke-width: 2; }
+[data-part=pulse] circle { fill: var(--fire); stroke: #14212c; stroke-width: 2; }
+[data-part=pulse] text { fill: var(--ink); font-weight: 700; font-size: 20px; }
+[data-part=pulse] p { color: var(--soft); }
 [data-part=badges] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
 [data-part=badges] li { display: flex; flex-direction: column; padding: 14px 16px; border-radius: 6px; background: var(--slate); }
 [data-part=badges] b { font: 600 27px/1.05 'Grenze Gotisch', serif; }

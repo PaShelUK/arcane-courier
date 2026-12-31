@@ -9,13 +9,16 @@ export class Courier {
   root = new THREE.Group();
   #crank = 0;
 
-  constructor(scene) {
-    const dark = new THREE.MeshStandardMaterial({ color: 0x090a0d, roughness: 0.55, metalness: 0.2 });
+  /** A ghost is the same rider as a pale wisp. It carries no light or trail, so racing one costs little GPU time. */
+  constructor(scene, ghost = false) {
+    this.ghost = ghost;
+    const wisp = new THREE.MeshBasicMaterial({ color: 0x9fe8dc, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
+    const dark = ghost ? wisp : new THREE.MeshStandardMaterial({ color: 0x090a0d, roughness: 0.55, metalness: 0.2 });
     const add = (geo, mat, x, y, z, rx = 0, rz = 0, parent = this.root) => {
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z);
       m.rotation.set(rx, 0, rz);
-      m.castShadow = true;
+      m.castShadow = !ghost;
       parent.add(m);
       return m;
     };
@@ -31,17 +34,25 @@ export class Courier {
     });
     this.wings = [-1, 1].map((s) => {
       const shape = new THREE.Shape([[0, -0.45], [1.75, 0.1], [1.35, 0.35], [0.9, 0.3], [0.5, 0.6], [0, 0.45]].map(([x, y]) => new THREE.Vector2(x * s, y)));
-      return add(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0c0d12, roughness: 0.5, side: THREE.DoubleSide }), s * 0.1, 0.12, 0.1);
+      return add(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2), ghost ? wisp : new THREE.MeshStandardMaterial({ color: 0x0c0d12, roughness: 0.5, side: THREE.DoubleSide }), s * 0.1, 0.12, 0.1);
     });
     this.legs = [-1, 1].map((s) => add(new THREE.CapsuleGeometry(0.08, 0.5, 2, 6), dark, s * 0.17, 0.12, 0.05));
 
     const box = new THREE.Group();
     box.position.set(0, 0.72, 0.62);
     this.root.add(box);
-    add(new THREE.BoxGeometry(0.86, 0.5, 0.8), new THREE.MeshStandardMaterial({ color: 0x3a1a10, roughness: 0.9 }), 0, 0, 0, 0, 0, box);
+    add(new THREE.BoxGeometry(0.86, 0.5, 0.8), ghost ? wisp : new THREE.MeshStandardMaterial({ color: 0x3a1a10, roughness: 0.9 }), 0, 0, 0, 0, 0, box);
     this.fire = new THREE.MeshBasicMaterial();
     add(new THREE.BoxGeometry(0.5, 0.24, 0.05), this.fire, 0, 0, 0.41, 0, 0, box); // oven mouth
     add(new THREE.BoxGeometry(0.34, 0.05, 0.12), this.fire, 0, 0.26, 0.12, 0, 0, box); // vent
+
+    this.root.scale.setScalar(1.55);
+    scene.add(this.root);
+    if (ghost) {
+      this.fire.color.setRGB(0.4, 0.95, 0.85);
+      this.root.visible = false;
+      return;
+    }
 
     this.light = new THREE.PointLight(0xff8a2a, 0, 26, 1.6);
     this.light.position.set(0, 0.6, 2.4);
@@ -51,8 +62,6 @@ export class Courier {
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0xff8420, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.halo.position.set(0, -1.1, 1.3); // below the rider, so the figure reads as a dark cut-out
     this.root.add(this.halo);
-    this.root.scale.setScalar(1.55);
-    scene.add(this.root);
 
     const geo = new THREE.BufferGeometry();
     this.trailPos = new THREE.Float32BufferAttribute(new Float32Array(TRAIL * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -80,10 +89,10 @@ export class Courier {
     scene.add(this.trail);
   }
 
-  update(dt, time, z, y, rpm, glowBoost) {
+  update(dt, time, z, y, rpm, glowBoost, aside = 0) {
     const x = FLIGHT_X(z);
     const slope = (FLIGHT_X(z - 1.5) - x) / 1.5;
-    this.root.position.set(x, y + Math.sin(time * 1.7) * 0.18, z);
+    this.root.position.set(x + aside, y + Math.sin(time * 1.7) * 0.18, z);
     this.root.rotation.set(0, -Math.atan(slope), -slope * 0.9);
 
     this.#crank += (rpm / 60) * Math.PI * 2 * dt; // legs turn at the rider's real cadence
@@ -94,6 +103,8 @@ export class Courier {
     });
     this.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * (0.16 + Math.sin(this.#crank) * 0.12); });
     for (const w of this.wheels) w.rotation.z = -this.#crank;
+
+    if (this.ghost) return;
 
     const heat = Math.min(rpm / 90, 1.3);
     const flicker = 1 + Math.sin(time * 13) * 0.05 + Math.sin(time * 31) * 0.04;

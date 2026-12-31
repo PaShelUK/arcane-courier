@@ -27,6 +27,8 @@ export class Scene {
   #frameTime = 0;
   #strikeIn = 14;
   #flash = 0;
+  #ghost = null; // { gapM, rpm } while racing one
+  #ghostZ = 0;
   #focus = new THREE.Vector3();
   // ?quality=high stops the automatic downgrade, for screenshots and slow test machines.
   #pinned = new URLSearchParams(location.search).get('quality') === 'high';
@@ -58,6 +60,7 @@ export class Scene {
     this.city = new City(this.scene);
     this.rain = new Rain(this.scene);
     this.courier = new Courier(this.scene);
+    this.ghost = new Courier(this.scene, true);
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -82,6 +85,20 @@ export class Scene {
     this.scene.fog.density = FOG / this.#reach;
     const pointScale = (h * ratio) / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
     this.courier.trail.material.uniforms.scale.value = pointScale;
+  }
+
+  setGhost(ghost) {
+    this.#ghost = ghost;
+    this.ghost.root.visible = Boolean(ghost);
+  }
+
+  /** The true gap can be hundreds of metres, so it is squeezed to keep the ghost in view; the HUD has the real figure. */
+  #placeGhost(dt) {
+    if (!this.#ghost) return;
+    const { gapM, rpm } = this.#ghost;
+    const want = (gapM > 0 ? 7 : 9) * Math.tanh(gapM / 90);
+    this.#ghostZ += (want - this.#ghostZ) * (1 - Math.exp(-dt * 2));
+    this.ghost.update(dt, this.#time + 2, this.z + this.#ghostZ, this.#altitude + 0.4, rpm, 1, 4.2);
   }
 
   /** Steps quality down, and never back up, when real frames average below 45 FPS. */
@@ -120,6 +137,7 @@ export class Scene {
 
     this.city.update(this.z);
     this.courier.update(dt, this.#time, this.z, this.#altitude, rpm, this.#tier ? 1.35 : 1);
+    this.#placeGhost(dt);
     this.#weather(dt);
 
     this.#focus.set(FLIGHT_X(this.z - 4) * 0.85 + FLIGHT_X(this.z) * 0.15, this.#altitude * 0.55, this.z - LOOK_AHEAD);

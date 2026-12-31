@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCsc, parseHeartRate, CrankCounter } from '../src/shell/parsers.js';
 import { Telemetry, zoneFromBpm } from '../src/shell/telemetry.js';
-import { RideStats, weeklyMinutes, achievements, compareWithLast } from '../src/shell/log.js';
+import { RideStats, weeklyMinutes, achievements, compareWithLast, pulseTrend } from '../src/shell/log.js';
+import { pickContract } from '../src/cartridges/courier/contracts.js';
+import { chapter, CHAPTER_COUNT } from '../src/cartridges/courier/story.js';
 import { SaveBank, parseSave } from '../src/shell/save.js';
 
 const view = (...bytes) => new DataView(Uint8Array.from(bytes).buffer);
@@ -135,4 +137,47 @@ test('achievements: earned at the right moment, not before', () => {
   assert.ok(!earned([ride(1), ride(2, { distanceKm: 20, plannedMinutes: 60, minutes: 60 })]).includes('Beat the Old Route'));
   assert.equal(compareWithLast([ride(1), ride(2, { distanceKm: 10.5 })]), '0.5 km farther than your last 30.');
   assert.equal(compareWithLast([ride(1)]), '');
+});
+
+test('every radio call is under ten words, contracts included', () => {
+  const words = (line) => line.trim().split(/\s+/).length;
+  for (let n = 0; n < CHAPTER_COUNT; n++) {
+    const { calls } = chapter(n);
+    assert.equal(calls.length, 6);
+    for (const c of calls) assert.ok(words(c.words) < 10, c.words);
+  }
+  for (let n = 0; n < 6; n++) for (const rpm of [30, 70, 120]) {
+    const c = pickContract(n, rpm);
+    assert.ok(words(c.call) < 10, c.call);
+    assert.ok(c.lo >= 50 && c.lo <= 110 && c.hi > c.lo);
+  }
+});
+
+test('pulse trend ignores the warm-up and brief spells, and follows the usual cadence', () => {
+  const s = new RideStats();
+  const go = (secs, rpm, bpm) => { for (let i = 0; i < secs; i++) s.add({ smoothedRpm: rpm, bpm, hrZone: 2, isCoasting: false, dt: 1 }); };
+  go(300, 75, 90);
+  go(200, 75, 130);
+  go(60, 95, 160);
+  const { pulseAt } = s.result();
+  assert.deepEqual(Object.keys(pulseAt), ['70']);
+  assert.equal(Math.round(pulseAt[70]), 130);
+  const t = pulseTrend([ride(1, { pulseAt: { 60: 120, 70: 140 } }), ride(2, { pulseAt: { 70: 137 } }), ride(3)]);
+  assert.equal(t.rpm, 70);
+  assert.deepEqual(t.points.map((p) => p.bpm), [140, 137]);
+});
+
+test('ghosts: kept per length, desk apart from real, and old backups still load', () => {
+  const m = new Map();
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  const bank = new SaveBank(storage);
+  const summary = { brassMarksEarned: 0, distanceKm: 9, trophiesUnlocked: [] };
+  bank.recordShift(summary, { minutes: 30, plannedMinutes: 30, desk: false }, [0, 1, 9]);
+  bank.recordShift(summary, { minutes: 30, plannedMinutes: 30, desk: true }, [0, 2]);
+  bank.recordShift(summary, { minutes: 5, plannedMinutes: 30, desk: false }, null);
+  assert.deepEqual(new SaveBank(storage).data.ghosts, { 30: [0, 1, 9], 'desk-30': [0, 2] });
+  const old = JSON.parse(bank.export());
+  delete old.ghosts;
+  assert.deepEqual(parseSave(JSON.stringify(old)).ghosts, {});
+  assert.throws(() => parseSave(JSON.stringify({ ...old, ghosts: { 30: ['x', 'y'] } })));
 });
