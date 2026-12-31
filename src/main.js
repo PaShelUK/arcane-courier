@@ -154,7 +154,37 @@ $('scales').addEventListener('click', ({ target: { dataset } }) => dataset.scale
 
 let awake = true;
 
+// Paired is not proven: the check waits for a real crank turn and a real pulse before the shift may start.
+let pedalled = false;
+
+function drawCheck(t) {
+  const paired = Boolean(telemetry.cadence);
+  if (sensors.cadence === 'lost') pedalled = false;
+  else if (paired && t.rpm > 0) pedalled = true; // stays true so the rider can stop to tap Start
+  const cadence = !paired ? [false, 'No sensor paired. Using the desk test sliders']
+    : sensors.cadence === 'lost' ? [false, 'Signal lost. Reconnecting']
+    : pedalled ? [true, `Working. ${Math.round(t.rpm)} RPM`]
+    : sensors.cadence === 'wrong-mode' ? [false, 'Sending speed, not cadence. Switch the sensor mode']
+    : [false, 'Connected. Pedal a few turns to test it'];
+  const hr = !telemetry.hr ? [false, paired ? 'Not paired. Effort will come from cadence' : 'No monitor paired']
+    : t.bpm ? [true, `Working. ${t.bpm} BPM`]
+    : [false, sensors.hr === 'lost' ? 'Signal lost. Reconnecting' : 'Connected. Waiting for a pulse'];
+  for (const [id, [ok, text]] of [['check-cadence', cadence], ['check-hr', hr]]) {
+    $(id).dataset.ok = ok;
+    $(id).lastChild.textContent = text;
+  }
+  $('go').disabled = paired && !pedalled;
+  $('go').textContent = !paired ? 'Start desk test shift' : telemetry.hr && !t.bpm ? 'Start without pulse' : 'Start shift';
+}
+
 $('start').addEventListener('click', () => {
+  pedalled = false;
+  $('check').returnValue = '';
+  $('check').showModal();
+});
+
+$('check').addEventListener('close', () => {
+  if ($('check').returnValue !== 'go') return;
   const durationMinutes = Number(document.querySelector('[name=minutes]:checked').value);
   const { unlockedDistricts, activeUpgrades } = bank.data;
   ride = { plannedMinutes: durationMinutes, elapsed: 0, desk: !telemetry.cadence };
@@ -202,6 +232,7 @@ function frame(now) {
   const summary = cartridge.update(t, realDt);
   if (summary) finish(summary);
   else if (ride) drawHud(t);
+  else if ($('check').open) drawCheck(t);
 }
 
 if (import.meta.env.VITE_PREVIEW) {
