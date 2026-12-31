@@ -1,0 +1,27 @@
+# Night-Shift Courier
+
+A hands-free spin bike game for Chrome on Android. Cadence and heart rate arrive over Bluetooth.
+
+```
+npm install
+npm run dev     # http://localhost:5173
+npm test
+npm run build   # static site in dist/
+```
+
+Web Bluetooth only works over HTTPS or on localhost, so a phone or tablet needs the hosted build.
+Pushing to `main` publishes it with GitHub Pages (Settings > Pages > Source: GitHub Actions).
+
+## Layout
+
+- `src/shell/`: sensors, telemetry, save bank and wake lock. Knows nothing about any game.
+- `src/cartridges/courier/`: the game. Its contract with the shell is documented in `index.js`.
+- `src/main.js`: the menu, desk test drawer, HUD and frame loop.
+- `scripts/single-file.mjs`: folds a build into one HTML file for the desk test preview.
+
+## Behaviour worth knowing
+
+- With no heart rate, `bpm` is `null` and `hrZone` is estimated from sustained cadence.
+- A paired sensor overrides the simulator. Desk test rides are logged but never earn anything.
+- Quality steps down when frames average below 45 FPS. Add `?quality=high` to stop that.
+- Deliveries, brass marks and trophies return zero until their rules are specified.

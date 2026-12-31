@@ -1,0 +1,216 @@
+import { Timer } from 'three';
+import { Telemetry } from './shell/telemetry.js';
+import { pairCadence, pairHeartRate } from './shell/bluetooth.js';
+import { SaveBank, parseSave } from './shell/save.js';
+import { keepAwake, letSleep } from './shell/wakelock.js';
+import { mount } from './cartridges/courier/index.js';
+
+const $ = (id) => document.getElementById(id);
+const bank = new SaveBank();
+const telemetry = new Telemetry();
+const cartridge = mount($('view'));
+const timer = new Timer();
+timer.connect(document); // no time jump after the tab was hidden
+
+let ride = null; // { plannedMinutes, elapsed, desk } during a shift
+const sensors = { cadence: 'none', hr: 'none' };
+
+// --- Menu ---------------------------------------------------------------
+
+function showBank() {
+  const rides = bank.data.history.filter((h) => !h.desk);
+  const km = rides.reduce((sum, h) => sum + h.distanceKm, 0);
+  $('bank').textContent = rides.length
+    ? `${rides.length} ${rides.length === 1 ? 'shift' : 'shifts'} ridden, ${km.toFixed(1)} km in all.`
+    : 'No shifts ridden yet.';
+  $('max-hr').value = bank.data.profile.maxHr;
+}
+
+function say(text) {
+  $('menu-message').textContent = text;
+}
+
+function warnIfUnsaved() {
+  if (!bank.persistent) say('This browser is blocking storage, so progress will not be kept.');
+}
+
+function ask(question, yes, no) {
+  const box = $('ask');
+  const [yesButton, noButton] = box.querySelectorAll('button');
+  box.querySelector('p').textContent = question;
+  yesButton.textContent = yes;
+  noButton.textContent = no;
+  box.returnValue = '';
+  box.showModal();
+  return new Promise((done) => box.addEventListener('close', () => done(box.returnValue === 'yes'), { once: true }));
+}
+
+$('max-hr').addEventListener('change', (e) => {
+  if (e.target.validity.valid && e.target.value) bank.data.profile.maxHr = Number(e.target.value);
+  bank.write();
+  showBank();
+});
+
+$('export').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([bank.export()], { type: 'application/json' }));
+  const day = new Date().toLocaleDateString('en-CA');
+  Object.assign(document.createElement('a'), { href: url, download: `night-shift-backup-${day}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
+
+$('import').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async (e) => {
+  const [file] = e.target.files;
+  if (!file) return;
+  try {
+    const save = parseSave(await file.text());
+    const mine = bank.data.history.length;
+    if (mine && !(await ask(`Replace the ${mine} saved rides here with the ${save.history.length} in this backup?`, 'Replace', 'Keep mine'))) return;
+    bank.import(save);
+    showBank();
+    say('Backup restored.');
+    warnIfUnsaved();
+  } catch {
+    say('That file is not a Night-Shift backup.');
+  } finally {
+    e.target.value = '';
+  }
+});
+
+// --- Sensors ------------------------------------------------------------
+
+const STATUS_TEXT = {
+  connecting: (name) => `Connecting to ${name}`,
+  connected: (name) => `${name} connected`,
+  lost: (name) => `${name} lost. Reconnecting`,
+  'wrong-mode': () => 'This sensor is sending speed, not cadence. Switch its mode and re-pair.',
+};
+
+function bindPairing(key, button, pairSensor) {
+  const label = button.querySelector('span');
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      await pairSensor(telemetry, (status, name) => {
+        sensors[key] = status;
+        button.dataset.status = status;
+        label.textContent = STATUS_TEXT[status](name);
+        if (status === 'connected') setDesk(false);
+        showSource();
+      });
+    } catch (err) {
+      button.disabled = false;
+      delete button.dataset.status;
+      sensors[key] = 'none';
+      if (err.name === 'NotFoundError') label.textContent = 'Nothing chosen. Tap to try again';
+      else if (err.name === 'SecurityError') label.textContent = 'Bluetooth is blocked on this page';
+      else label.textContent = navigator.bluetooth ? 'Could not connect. Tap to try again' : err.message;
+    }
+  });
+}
+bindPairing('cadence', $('pair-cadence'), pairCadence);
+bindPairing('hr', $('pair-hr'), pairHeartRate);
+
+// --- Desk test ----------------------------------------------------------
+
+function setDesk(open) {
+  $('desk').hidden = !open;
+  $('desk-toggle').setAttribute('aria-expanded', open);
+}
+
+function setScale(scale) {
+  telemetry.timeScale = scale;
+  for (const b of $('scales').children) b.setAttribute('aria-pressed', Number(b.dataset.scale) === scale);
+}
+
+function setSim(rpm, bpm) {
+  Object.assign(telemetry.sim, { rpm, bpm });
+  $('sim-rpm').value = rpm;
+  $('sim-bpm').value = bpm;
+  $('out-rpm').textContent = `${rpm} RPM`;
+  $('out-bpm').textContent = `${bpm} BPM`;
+}
+
+/** Real cadence retires the simulator completely: a real ride must run at real speed with nothing to tap. */
+function showSource() {
+  const real = Boolean(telemetry.cadence);
+  $('desk-toggle').hidden = real;
+  if (real) {
+    setDesk(false);
+    setScale(1);
+  }
+  $('start').textContent = real ? 'Start shift' : 'Start desk test shift';
+}
+
+$('desk-toggle').addEventListener('click', () => setDesk($('desk').hidden));
+for (const id of ['sim-rpm', 'sim-bpm']) {
+  $(id).addEventListener('input', () => setSim(Number($('sim-rpm').value), Number($('sim-bpm').value)));
+}
+$('sim-hr-on').addEventListener('change', (e) => { telemetry.sim.hrOn = e.target.checked; });
+$('presets').addEventListener('click', ({ target: { dataset } }) => dataset.rpm && setSim(Number(dataset.rpm), Number(dataset.bpm)));
+$('scales').addEventListener('click', ({ target: { dataset } }) => dataset.scale && setScale(Number(dataset.scale)));
+
+// --- Shift --------------------------------------------------------------
+
+let awake = true;
+
+$('start').addEventListener('click', () => {
+  const durationMinutes = Number(document.querySelector('[name=minutes]:checked').value);
+  const { unlockedDistricts, activeUpgrades } = bank.data;
+  ride = { plannedMinutes: durationMinutes, elapsed: 0, desk: !telemetry.cadence };
+  cartridge.startShift({ durationMinutes, unlockedDistricts, activeUpgrades });
+  document.body.dataset.screen = 'ride';
+  say('');
+  document.documentElement.requestFullscreen?.().catch(() => {}); // nice to have
+  keepAwake().then((ok) => { awake = ok; });
+});
+
+$('end').addEventListener('click', async () => {
+  if (await ask('End this shift now?', 'End shift', 'Keep riding') && ride) finish(cartridge.endShift());
+});
+
+function finish(summary) {
+  const minutes = Math.min(ride.elapsed / 60, ride.plannedMinutes);
+  bank.recordShift(summary, { minutes, plannedMinutes: ride.plannedMinutes, desk: ride.desk });
+  ride = null;
+  letSleep();
+  if ($('ask').open) $('ask').close();
+  if (document.fullscreenElement) document.exitFullscreen();
+  document.body.dataset.screen = 'menu';
+  showBank();
+  say(`Shift over: ${Math.round(minutes)} min, ${summary.distanceKm.toFixed(1)} km.`);
+  warnIfUnsaved();
+}
+
+function drawHud(t) {
+  const left = Math.max(0, Math.ceil(ride.plannedMinutes * 60 - ride.elapsed));
+  $('clock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('hud-rpm').firstChild.textContent = Math.round(t.smoothedRpm);
+  $('hud-hr').firstChild.textContent = t.bpm ?? t.hrZone;
+  $('hud-hr').lastChild.textContent = t.bpm ? `BPM, zone ${t.hrZone}` : 'Effort zone';
+  $('hud-message').textContent = sensors.cadence === 'lost' ? 'Cadence sensor lost. Reconnecting'
+    : sensors.cadence === 'wrong-mode' ? 'Sensor is in speed mode'
+    : !awake && ride.elapsed < 10 ? 'Screen may sleep on this device' : '';
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  timer.update(now);
+  const realDt = timer.getDelta();
+  const t = telemetry.sample(realDt, bank.data.profile.maxHr);
+  if (ride) ride.elapsed += t.dt;
+  const summary = cartridge.update(t, realDt);
+  if (summary) finish(summary);
+  else if (ride) drawHud(t);
+}
+
+if (import.meta.env.VITE_PREVIEW) {
+  $('sensors').hidden = $('backup').hidden = true;
+  $('preview-note').hidden = false;
+}
+setSim(75, 120);
+setDesk(innerWidth > 1000);
+showSource();
+showBank();
+warnIfUnsaved();
+requestAnimationFrame(frame);

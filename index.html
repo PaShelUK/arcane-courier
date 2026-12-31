@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night-Shift Courier</title>
+<meta name="claude:search" content="A 3D spin bike game preview: a courier flies a glowing pizza oven over rain-soaked rooftops at night. Sliders stand in for cadence and heart rate, and a shift runs for 30, 45 or 60 minutes with a fast-forward control. Dark slate city, amber light, Three.js exercise game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a141e">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-screen="menu">
+<canvas id="view" aria-label="A courier flying over rainy rooftops at night"></canvas>
+
+<main id="menu">
+  <h1>Night-Shift Courier</h1>
+  <p id="bank"></p>
+
+  <section id="sensors" aria-label="Sensors">
+    <button id="pair-cadence" class="pair"><b>Cadence sensor</b><span role="status">Tap to pair</span></button>
+    <button id="pair-hr" class="pair"><b>Heart rate</b><span role="status">Optional. Share it from Google Health, then tap</span></button>
+    <label class="maxhr">My maximum heart rate <input id="max-hr" type="number" inputmode="numeric" min="100" max="230"></label>
+  </section>
+  <p id="preview-note" hidden>This preview runs on the desk test sliders. Bluetooth sensors and backups work in the hosted app.</p>
+
+  <fieldset id="duration">
+    <legend>Shift length</legend>
+    <label><input type="radio" name="minutes" value="30" checked><span>30 min</span></label>
+    <label><input type="radio" name="minutes" value="45"><span>45 min</span></label>
+    <label><input type="radio" name="minutes" value="60"><span>60 min</span></label>
+  </fieldset>
+
+  <button id="start">Start shift</button>
+
+  <div id="backup">
+    <button id="export" class="quiet">Export backup</button>
+    <button id="import" class="quiet">Import backup</button>
+    <input id="import-file" type="file" accept="application/json,.json" hidden>
+  </div>
+  <p id="menu-message" role="status"></p>
+</main>
+
+<div id="hud">
+  <p id="clock"></p>
+  <p class="stat" id="hud-rpm"><b></b><span>RPM</span></p>
+  <p class="stat" id="hud-hr"><b></b><span></span></p>
+  <p id="hud-message" role="status"></p>
+  <button id="end" class="quiet">End shift</button>
+</div>
+
+<button id="desk-toggle" class="quiet" aria-controls="desk" aria-expanded="true">Desk test</button>
+<aside id="desk" aria-label="Desk test">
+  <label>Cadence <output id="out-rpm"></output><input id="sim-rpm" type="range" min="0" max="130"></label>
+  <label>Heart rate <output id="out-bpm"></output><input id="sim-bpm" type="range" min="60" max="190"></label>
+  <label class="check"><input id="sim-hr-on" type="checkbox" checked> Heart rate monitor on</label>
+  <div class="row" id="presets">
+    <button data-rpm="0" data-bpm="80">Idle</button>
+    <button data-rpm="75" data-bpm="120">Cruise</button>
+    <button data-rpm="105" data-bpm="155">Sprint</button>
+    <button data-rpm="60" data-bpm="165">Heavy climb</button>
+  </div>
+  <div class="row" id="scales" role="group" aria-label="Time scale">
+    <button data-scale="1" aria-pressed="true">1x</button>
+    <button data-scale="5" aria-pressed="false">5x</button>
+    <button data-scale="15" aria-pressed="false">15x</button>
+  </div>
+</aside>
+
+<dialog id="ask"><form method="dialog">
+  <p></p>
+  <button value="yes"></button><button value="no" class="quiet"></button>
+</form></dialog>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
