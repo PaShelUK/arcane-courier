@@ -71,6 +71,34 @@ h2 { margin: 0 0 14px; font-size: 32px; line-height: 1; }
 .signal[data-ok=true] span { color: #c4ecdc; }
 .signal[data-ok=true] b::after { content: ' ✓'; }
 #go:disabled { background: var(--slate); color: var(--soft); }
+#log { width: min(860px, 100%); max-width: none; height: 100%; max-height: none; margin: 0 auto; border-radius: 0; padding: 0 24px 32px; font-size: 20px; overflow-y: auto; }
+#log form { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 14px 0; background: #14212c; }
+#log form h2, #log form button { margin: 0; }
+#log h2 { font: 600 44px/1 'Grenze Gotisch', serif; }
+#log h3 { margin: 30px 0 10px; font-size: 24px; }
+#log ul, #log ol { list-style: none; margin: 0; padding: 0; }
+#sample-note { color: var(--soft); }
+#log-result { margin-top: 8px; padding: 16px 18px; border-radius: 6px; background: var(--fire); color: #1d0d02; font-weight: 700; font-size: 24px; }
+#log-result li { margin-top: 6px; }
+[data-part=figures] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+.figure b { display: block; font-size: clamp(44px, 12vw, 72px); line-height: .95; font-variant-numeric: tabular-nums; }
+.figure span, [data-part=badges] span, [data-part=rides] span, .when { color: var(--soft); }
+[data-part=weeks] { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; height: 190px; }
+[data-part=weeks] li { display: flex; flex-direction: column; align-items: center; }
+.track { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid #3a4c5a; }
+.track b { font-size: 18px; }
+.track i { flex: 0 1 auto; width: min(24px, 70%); border-radius: 4px 4px 0 0; background: #8b9fae; }
+.now .track i { background: var(--fire); }
+.now .when { color: var(--ink); font-weight: 700; }
+[data-part=badges] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+[data-part=badges] li { display: flex; flex-direction: column; padding: 14px 16px; border-radius: 6px; background: var(--slate); }
+[data-part=badges] b { font: 600 27px/1.05 'Grenze Gotisch', serif; }
+[data-part=badges] .state { margin-top: auto; padding-top: 6px; font-size: 18px; }
+[data-part=badges] .earned { background: #5a2f12; }
+[data-part=badges] .earned span { color: #ffdcb8; }
+[data-part=badges] progress { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--fire); }
+[data-part=rides] li { padding: 12px 0; border-top: 1px solid #2c3e4c; }
+[data-part=rides] b, [data-part=rides] span { display: block; }
 dialog::backdrop { background: rgb(4 8 12 / .6); }
 dialog button { margin: 20px 10px 0 0; min-height: 56px; background: var(--fire); color: #1d0d02; font-weight: 700; }
 dialog .quiet { background: var(--slate); color: var(--ink); }

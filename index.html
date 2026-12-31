@@ -30,6 +30,7 @@
   </fieldset>
 
   <button id="start">Start shift</button>
+  <button id="open-log">Ride log and achievements</button>
 
   <div id="backup">
     <button id="export" class="quiet">Export backup</button>
@@ -71,6 +72,19 @@
   <p class="signal" id="check-hr"><b>Heart rate</b><span></span></p>
   <button id="go" value="go"></button><button value="" class="quiet">Back</button>
 </form></dialog>
+
+<dialog id="log" aria-labelledby="log-title">
+  <form method="dialog"><h2 id="log-title">Ride log</h2><button class="quiet">Close</button></form>
+  <p id="sample-note" hidden>These are sample rides, to show how your log will look.</p>
+  <div id="log-result" hidden><p></p><ul></ul></div>
+  <div data-part="figures"></div>
+  <h3>Minutes each week, by weeks ago</h3>
+  <ol data-part="weeks"></ol>
+  <h3>Achievements</h3>
+  <ul data-part="badges"></ul>
+  <h3>Rides</h3>
+  <ul data-part="rides"></ul>
+</dialog>
 
 <dialog id="ask"><form method="dialog">
   <p></p>

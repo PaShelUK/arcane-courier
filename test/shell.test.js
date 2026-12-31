@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCsc, parseHeartRate, CrankCounter } from '../src/shell/parsers.js';
 import { Telemetry, zoneFromBpm } from '../src/shell/telemetry.js';
+import { RideStats, weeklyMinutes, achievements, compareWithLast } from '../src/shell/log.js';
 import { SaveBank, parseSave } from '../src/shell/save.js';
 
 const view = (...bytes) => new DataView(Uint8Array.from(bytes).buffer);
@@ -79,7 +80,7 @@ test('a paired cadence sensor silences the simulator, and stale heart rate falls
 
 test('save bank round-trips, keeps unreadable data, rejects foreign files, ignores desk earnings', () => {
   const m = new Map();
-  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
   const summary = { completedDrops: 1, onTimeDrops: 1, brassMarksEarned: 10, distanceKm: 5, trophiesUnlocked: ['x'] };
   const bank = new SaveBank(storage);
   bank.recordShift(summary, { minutes: 30, plannedMinutes: 30, desk: true });
@@ -93,4 +94,45 @@ test('save bank round-trips, keeps unreadable data, rejects foreign files, ignor
   m.set('night-shift-bank', 'garbage');
   new SaveBank(storage);
   assert.equal(m.get('night-shift-bank.unreadable'), 'garbage');
+});
+
+const ride = (day, over = {}) => ({ endedAt: new Date(2026, 9, day, 20).toISOString(), minutes: 30, plannedMinutes: 30, distanceKm: 10, avgRpm: 65, hardMinutes: 5, ...over });
+const earned = (rides) => achievements(rides).filter((a) => a.earned).map((a) => a.name);
+
+test('a ride cut off mid-way is recovered once, with its figures', () => {
+  const m = new Map();
+  const storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  new SaveBank(storage).checkpoint({ minutes: 12, plannedMinutes: 30, distanceKm: 4, desk: false, avgRpm: 70, avgBpm: null });
+  assert.equal(new SaveBank(storage).data.history[0].minutes, 12);
+  assert.equal(new SaveBank(storage).data.history.length, 1);
+});
+
+test('ride stats leave coasting out of cadence and handle no pulse', () => {
+  const s = new RideStats();
+  for (let i = 0; i < 60; i++) s.add({ smoothedRpm: 80, bpm: null, hrZone: 3, isCoasting: false, dt: 1 });
+  for (let i = 0; i < 60; i++) s.add({ smoothedRpm: 0, bpm: null, hrZone: 1, isCoasting: true, dt: 1 });
+  const r = s.result();
+  assert.equal(Math.round(r.avgRpm), 80);
+  assert.equal(r.pedalMinutes, 1);
+  assert.equal(r.hardMinutes, 1);
+  assert.equal(r.avgBpm, null);
+});
+
+test('weeks start on Monday, across the October clock change', () => {
+  // 25 Oct 2026 is a Sunday and the UK clock change; 26 Oct is the Monday after.
+  assert.deepEqual(weeklyMinutes([ride(19), ride(25), ride(26)], 3, new Date(2026, 9, 26, 21)), [0, 60, 30]);
+});
+
+test('achievements: earned at the right moment, not before', () => {
+  assert.deepEqual(earned([]), []);
+  assert.deepEqual(earned([ride(1, { minutes: 20 })]), []);
+  assert.deepEqual(earned([ride(1)]), ['First Night Out']);
+  assert.ok(earned([ride(5), ride(7), ride(9)]).includes('Three-Night Week'));
+  assert.ok(!earned([ride(3), ride(4), ride(5)]).includes('Three-Night Week')); // spans two weeks
+  assert.ok(earned([ride(1), ride(8), ride(15), ride(22)]).includes('Regular on the Rota'));
+  assert.ok(earned([ride(1), ride(11)]).includes('Back on Shift'));
+  assert.ok(earned([ride(1), ride(2, { distanceKm: 10.5 })]).includes('Beat the Old Route'));
+  assert.ok(!earned([ride(1), ride(2, { distanceKm: 20, plannedMinutes: 60, minutes: 60 })]).includes('Beat the Old Route'));
+  assert.equal(compareWithLast([ride(1), ride(2, { distanceKm: 10.5 })]), '0.5 km farther than your last 30.');
+  assert.equal(compareWithLast([ride(1)]), '');
 });

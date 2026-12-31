@@ -3,6 +3,9 @@ import { Telemetry } from './shell/telemetry.js';
 import { pairCadence, pairHeartRate } from './shell/bluetooth.js';
 import { SaveBank, parseSave } from './shell/save.js';
 import { keepAwake, letSleep } from './shell/wakelock.js';
+import { RideStats, achievements, compareWithLast } from './shell/log.js';
+import { drawLog } from './logscreen.js';
+import { sampleRides } from './sample.js';
 import { mount } from './cartridges/courier/index.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,7 +15,9 @@ const cartridge = mount($('view'));
 const timer = new Timer();
 timer.connect(document); // no time jump after the tab was hidden
 
-let ride = null; // { plannedMinutes, elapsed, desk } during a shift
+const CHECKPOINT_S = 10;
+
+let ride = null; // { plannedMinutes, elapsed, desk, stats, checkpointIn } during a shift
 const sensors = { cadence: 'none', hr: 'none' };
 
 // --- Menu ---------------------------------------------------------------
@@ -76,6 +81,20 @@ $('import-file').addEventListener('change', async (e) => {
     e.target.value = '';
   }
 });
+
+let samples = []; // preview only
+
+function openLog(result = '', earned = []) {
+  const real = bank.data.history.some((h) => !h.desk);
+  drawLog($('log'), real ? bank.data.history : [...samples, ...bank.data.history]);
+  const [line, list] = $('log-result').children;
+  $('log-result').hidden = !result;
+  line.textContent = result;
+  list.replaceChildren(...earned.map((a) => Object.assign(document.createElement('li'), { textContent: `Achievement earned: ${a.name}` })));
+  $('log').showModal();
+  $('log').scrollTop = 0;
+}
+$('open-log').addEventListener('click', () => openLog());
 
 // --- Sensors ------------------------------------------------------------
 
@@ -187,7 +206,7 @@ $('check').addEventListener('close', () => {
   if ($('check').returnValue !== 'go') return;
   const durationMinutes = Number(document.querySelector('[name=minutes]:checked').value);
   const { unlockedDistricts, activeUpgrades } = bank.data;
-  ride = { plannedMinutes: durationMinutes, elapsed: 0, desk: !telemetry.cadence };
+  ride = { plannedMinutes: durationMinutes, elapsed: 0, desk: !telemetry.cadence, stats: new RideStats(), checkpointIn: CHECKPOINT_S };
   cartridge.startShift({ durationMinutes, unlockedDistricts, activeUpgrades });
   document.body.dataset.screen = 'ride';
   say('');
@@ -199,16 +218,30 @@ $('end').addEventListener('click', async () => {
   if (await ask('End this shift now?', 'End shift', 'Keep riding') && ride) finish(cartridge.endShift());
 });
 
+const rideRecord = () => ({
+  minutes: Math.min(ride.elapsed / 60, ride.plannedMinutes),
+  plannedMinutes: ride.plannedMinutes,
+  desk: ride.desk,
+  ...ride.stats.result(),
+});
+
+const realRides = () => bank.data.history.filter((h) => !h.desk);
+
 function finish(summary) {
-  const minutes = Math.min(ride.elapsed / 60, ride.plannedMinutes);
-  bank.recordShift(summary, { minutes, plannedMinutes: ride.plannedMinutes, desk: ride.desk });
+  const { desk } = ride;
+  const record = rideRecord();
+  const before = achievements(realRides());
+  const logged = bank.recordShift(summary, record);
+  const earned = achievements(realRides()).filter((a, i) => a.earned && !before[i].earned);
   ride = null;
   letSleep();
   if ($('ask').open) $('ask').close();
   if (document.fullscreenElement) document.exitFullscreen();
   document.body.dataset.screen = 'menu';
   showBank();
-  say(`Shift over: ${Math.round(minutes)} min, ${summary.distanceKm.toFixed(1)} km.`);
+  const result = `${desk ? 'Desk test' : 'Shift'} over: ${Math.round(record.minutes)} min, ${summary.distanceKm.toFixed(1)} km.`;
+  const note = !logged ? 'Rides under a minute are not logged.' : desk ? '' : compareWithLast(realRides());
+  openLog(`${result} ${note}`, earned);
   warnIfUnsaved();
 }
 
@@ -228,7 +261,15 @@ function frame(now) {
   timer.update(now);
   const realDt = timer.getDelta();
   const t = telemetry.sample(realDt, bank.data.profile.maxHr);
-  if (ride) ride.elapsed += t.dt;
+  if (ride) {
+    ride.elapsed += t.dt;
+    ride.stats.add(t);
+    ride.checkpointIn -= realDt;
+    if (ride.checkpointIn < 0) {
+      ride.checkpointIn = CHECKPOINT_S;
+      bank.checkpoint({ ...rideRecord(), distanceKm: cartridge.distanceKm() });
+    }
+  }
   const summary = cartridge.update(t, realDt);
   if (summary) finish(summary);
   else if (ride) drawHud(t);
@@ -237,7 +278,8 @@ function frame(now) {
 
 if (import.meta.env.VITE_PREVIEW) {
   $('sensors').hidden = $('backup').hidden = true;
-  $('preview-note').hidden = false;
+  $('preview-note').hidden = $('sample-note').hidden = false;
+  samples = sampleRides();
 }
 setSim(75, 120);
 setDesk(innerWidth > 1000);

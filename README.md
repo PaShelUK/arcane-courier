@@ -23,5 +23,7 @@ Pushing to `main` publishes it with GitHub Pages (Settings > Pages > Source: Git
 
 - With no heart rate, `bpm` is `null` and `hrZone` is estimated from sustained cadence.
 - A paired sensor overrides the simulator. Desk test rides are logged but never earn anything.
+- Achievements live in `src/shell/log.js` and are recalculated from the saved rides, so their rules can change safely.
+- A ride is checkpointed every 10 seconds and recovered on the next load if Chrome was closed.
 - Quality steps down when frames average below 45 FPS. Add `?quality=high` to stop that.
 - Deliveries, brass marks and trophies return zero until their rules are specified.

@@ -1,4 +1,7 @@
 const KEY = 'night-shift-bank';
+const RIDE_KEY = 'night-shift-ride-in-progress';
+const MIN_MINUTES = 1; // shorter than this is a false start, not a ride
+const STATS = ['pedalMinutes', 'hardMinutes', 'avgRpm', 'peakRpm', 'avgBpm', 'peakBpm'];
 
 const fresh = () => ({
   version: 1,
@@ -21,7 +24,8 @@ export function parseSave(text) {
     && isCount(s.brassMarks)
     && isStrings(s.unlockedDistricts) && isStrings(s.activeUpgrades) && isStrings(s.trophies)
     && Array.isArray(s.history)
-    && s.history.every((h) => h && !Number.isNaN(Date.parse(h.endedAt)) && isCount(h.minutes) && isCount(h.distanceKm));
+    && s.history.every((h) => h && !Number.isNaN(Date.parse(h.endedAt)) && isCount(h.minutes) && isCount(h.distanceKm)
+      && isCount(h.plannedMinutes) && STATS.every((k) => h[k] == null || isCount(h[k])));
   if (!ok) throw new Error('That file is not a Night-Shift backup.');
   return s;
 }
@@ -34,12 +38,14 @@ export class SaveBank {
     try {
       this.storage = storage ?? localStorage;
       const text = this.storage.getItem(KEY);
-      if (!text) return;
-      try {
-        this.data = parseSave(text);
-      } catch {
-        this.storage.setItem(`${KEY}.unreadable`, text); // keep it recoverable rather than overwrite it
+      if (text) {
+        try {
+          this.data = parseSave(text);
+        } catch {
+          this.storage.setItem(`${KEY}.unreadable`, text); // keep it recoverable rather than overwrite it
+        }
       }
+      this.#recoverRide();
     } catch {
       this.persistent = false;
     }
@@ -63,13 +69,39 @@ export class SaveBank {
     this.write();
   }
 
+  /** Call every few seconds during a ride, so one cut off by a flat battery or a closed tab still counts. */
+  checkpoint(ride) {
+    try {
+      this.storage.setItem(RIDE_KEY, JSON.stringify({ ...ride, endedAt: new Date().toISOString() }));
+    } catch { /* write() reports blocked storage when the ride ends */ }
+  }
+
+  #recoverRide() {
+    const text = this.storage.getItem(RIDE_KEY);
+    if (!text) return;
+    try {
+      const { history } = parseSave(JSON.stringify({ ...fresh(), history: [JSON.parse(text)] }));
+      if (history[0].minutes >= MIN_MINUTES) {
+        this.data.history.push(...history);
+        this.write();
+      }
+    } catch { /* a half-written checkpoint is not worth keeping */ }
+    if (this.persistent) this.storage.removeItem(RIDE_KEY);
+  }
+
   /** Desk test rides are logged but earn nothing, so testing never inflates real progress. */
-  recordShift(summary, { minutes, plannedMinutes, desk }) {
-    this.data.history.push({ ...summary, endedAt: new Date().toISOString(), minutes, plannedMinutes, desk });
-    if (!desk) {
+  recordShift(summary, ride) {
+    if (ride.minutes < MIN_MINUTES) {
+      this.storage?.removeItem(RIDE_KEY);
+      return false;
+    }
+    this.data.history.push({ ...summary, ...ride, endedAt: new Date().toISOString() });
+    if (!ride.desk) {
       this.data.brassMarks += summary.brassMarksEarned;
       this.data.trophies = [...new Set([...this.data.trophies, ...summary.trophiesUnlocked])];
     }
     this.write();
+    if (this.persistent) this.storage.removeItem(RIDE_KEY);
+    return true;
   }
 }

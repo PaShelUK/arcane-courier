@@ -8,6 +8,7 @@ const METRES_PER_REV = 5.5; // a middling road gear: 75 RPM is about 25 km/h
  *   mount(canvas)            once; before a shift starts, update() just idles behind the menu
  *   startShift(shiftConfig)  from a tap, so audio may begin
  *   update(telemetry, realDt) every frame; returns a shiftSummary on the frame the shift completes
+ *   distanceKm()             distance so far, for the shell's safety copy of the ride
  *   endShift()               when the rider stops early; returns the shiftSummary so far
  * Deliveries, brass marks and trophies stay at zero until their rules are specified.
  */
@@ -37,6 +38,7 @@ export function mount(canvas) {
       shift.audio.setRpm(telemetry.smoothedRpm);
       return shift.left <= 0 ? endShift() : null;
     },
+    distanceKm: () => shift.distanceKm,
     endShift,
   };
 }
