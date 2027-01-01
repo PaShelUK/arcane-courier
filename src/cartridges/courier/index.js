@@ -112,6 +112,7 @@ export function mount(canvas) {
       scene.render(telemetry, realDt);
       return shift && shift.elapsed >= shift.lengthS ? endShift() : null;
     },
+    fps: () => scene.fps,
     status() {
       const { contract, contractS, contractOpen, ghost, gapM } = shift;
       return {

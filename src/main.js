@@ -298,6 +298,7 @@ function frame(now) {
     }
   }
   const summary = cartridge.update(t, realDt);
+  if (import.meta.env.VITE_PREVIEW && cartridge.fps()) $('desk-toggle').textContent = `Desk test (${cartridge.fps()})`;
   if (summary) finish(summary);
   else if (ride) drawHud(t);
   else if ($('check').open) drawCheck(t);
