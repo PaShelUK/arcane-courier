@@ -31,7 +31,7 @@ export class Courier {
     const wisp = new THREE.MeshBasicMaterial({ color: 0x9fe8dc, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
     const solid = (color, more) => ghost ? wisp : new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide, ...more });
     const cloth = solid(0x0b0c11), brass = solid(0x8a5a24, { metalness: 0.85, roughness: 0.3 }), iron = solid(0x15161a, { metalness: 0.7, roughness: 0.35 });
-    const scarfRed = solid(0x5e120c, { emissive: 0x240402, roughness: 0.9 }), skin = solid(0x3d2a20), brick = solid(0xffffff, { map: ghost ? null : brickTexture(), roughness: 0.9 });
+    const scarfRed = solid(0x3c0a07, { emissive: 0x160302, roughness: 1 }), skin = solid(0x3d2a20), brick = solid(0xffffff, { map: ghost ? null : brickTexture(), roughness: 0.9 });
 
     const mesh = (geo, mat, parent = this.root) => {
       const m = new THREE.Mesh(geo, mat);
@@ -80,16 +80,15 @@ export class Courier {
     }
     this.legs = [-1, 1].map((s) => ({ hip: V(s * 0.13, 0.76, 0.22), side: s * 0.15, thigh: rod(0.11, 0.085, cloth, hips, CRANK), shin: rod(0.08, 0.055, cloth, hips, CRANK), shoe: mesh(new THREE.BoxGeometry(0.1, 0.07, 0.24), iron) }));
 
-    // Cloth that flutters: the scarf and two coat tails
+    // The scarf flutters behind
     const ribbon = (w, len, mat, x, y, z, lift, splay) => {
-      const m = mesh(new THREE.PlaneGeometry(w, len, 2, 10).rotateX(Math.PI / 2).translate(0, 0, len / 2), mat);
+      const m = mesh(new THREE.PlaneGeometry(w, len, 1, 20).rotateX(Math.PI / 2).translate(0, 0, len / 2), mat);
       m.position.set(x, y, z);
       m.userData = { rest: m.geometry.attributes.position.array.slice(), len, lift, splay };
       return m;
     };
     this.cloth = [
       ribbon(0.11, 1.7, scarfRed, 0.16, 1.46, -0.1, 0.5, 0.28), ribbon(0.09, 1.25, scarfRed, 0.2, 1.42, -0.08, 0.28, 0.5),
-      ribbon(0.2, 0.75, cloth, -0.2, 0.9, 0.3, -0.5, -0.3), ribbon(0.2, 0.75, cloth, 0.2, 0.9, 0.3, -0.5, 0.3),
     ];
 
     // Wings: brass ribs with a membrane that the furnace shines through
@@ -236,7 +235,7 @@ export class Courier {
       const p = m.geometry.attributes.position, { rest, len, lift, splay } = m.userData;
       for (let i = 0; i < p.count; i++) {
         const t = rest[i * 3 + 2] / len;
-        p.setXYZ(i, rest[i * 3] + (splay * t + Math.sin(time * 5 - t * 4 + lift * 9) * 0.14 * t), lift * t + Math.sin(time * 8 - t * 7 + splay * 5) * 0.16 * t, rest[i * 3 + 2]);
+        p.setXYZ(i, rest[i * 3] * (1 - t * 0.6) + (splay * t + Math.sin(time * 5 - t * 4 + lift * 9) * 0.14 * t), lift * t + Math.sin(time * 8 - t * 7 + splay * 5) * 0.16 * t, rest[i * 3 + 2]);
       }
       p.needsUpdate = true;
       m.geometry.computeVertexNormals();

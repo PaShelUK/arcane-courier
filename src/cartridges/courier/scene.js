@@ -8,34 +8,23 @@ import { City, FLIGHT_X } from './city.js';
 import { Rain } from './rain.js';
 import { Courier } from './courier.js';
 import { Backdrop } from './sky.js';
-import { LOOK } from './looks.js';
+import { NIGHT } from './palette.js';
 
-const CAMERA = LOOK.low ? new THREE.Vector3(2.4, 5, 14) : new THREE.Vector3(5, 23, 21);
-const FOG = LOOK.fogAt;
-const LOOK_AHEAD = LOOK.low ? 16 : 7;
+const CAMERA = new THREE.Vector3(2.4, 5, 14);
+const FOG = 0.0115;
+const LOOK_AHEAD = 16;
 const MIN_FPS = 45;
 const FPS_WINDOW_S = 4;
 
-/** Final grade: cool shadows and a vignette, plus ink outlines and banded light for the storybook look. */
+/** Final grade: cool shadows, a little contrast and a vignette. */
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, texel: { value: new THREE.Vector2() }, ink: { value: LOOK.ink }, shade: { value: new THREE.Vector3(...LOOK.shade) } },
+  uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse, tDepth; uniform vec2 texel; uniform float ink; uniform vec3 shade;
-    float far(vec2 o) { float d = texture2D(tDepth, vUv + o * texel).x; return 190.0 / (190.0 - d * 189.0); } // view depth for near 1, far 190
+  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.3, 0.59, 0.11));
-      if (ink > 0.5) {
-        float d = far(vec2(0));
-        vec2 e = vec2(1.4, 0.0);
-        float bend = abs(far(e.xy) + far(-e.xy) - 2.0 * d) + abs(far(e.yx) + far(-e.yx) - 2.0 * d);
-        float line = smoothstep(0.012, 0.05, bend / d) * (1.0 - smoothstep(45.0, 110.0, d));
-        float steps = l * 7.0, band = (floor(steps) + smoothstep(0.35, 0.65, fract(steps))) / 7.0;
-        c *= mix(1.0, (band + 0.03) / (l + 0.03), 0.75);
-        c = mix(vec3(l), c, 1.28);
-        c = mix(c, vec3(0.02, 0.01, 0.045), line * 0.92);
-      }
-      c += shade * (1.0 - smoothstep(0.0, 0.45, l));
+      c += vec3(0.0, 0.04, 0.08) * (1.0 - smoothstep(0.0, 0.45, l));
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.3);
       c *= 1.0 - 0.42 * smoothstep(0.35, 0.85, length(vUv - 0.5));
       gl_FragColor = vec4(c, 1.0);
@@ -50,6 +39,7 @@ export class Scene {
   #altitude = 14;
   #speed = 0;
   #reach = 1;
+  #riding = false;
   #tier = 0; // 0: everything, 1: lower resolution, 2: also no bloom or shadows
   #frames = 0;
   #frameTime = 0;
@@ -69,12 +59,12 @@ export class Scene {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(LOOK.horizon);
-    this.scene.fog = new THREE.FogExp2(LOOK.horizon, FOG);
+    this.scene.background = new THREE.Color(NIGHT.horizon);
+    this.scene.fog = new THREE.FogExp2(NIGHT.horizon, FOG);
     this.camera = new THREE.PerspectiveCamera(38, 1, 1, 190);
 
-    this.sky = new THREE.HemisphereLight(LOOK.sky, 0x2a1608, 1.3);
-    this.moon = new THREE.DirectionalLight(LOOK.moon, LOOK.moonPower);
+    this.sky = new THREE.HemisphereLight(0x5f8ab5, 0x2a1608, 1.3);
+    this.moon = new THREE.DirectionalLight(NIGHT.moon, 3.2);
     this.moon.castShadow = true;
     this.moon.shadow.mapSize.set(1024, 1024);
     Object.assign(this.moon.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 130 });
@@ -85,7 +75,7 @@ export class Scene {
     this.street = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x0b0e12 }));
     this.scene.add(this.street);
 
-    this.backdrop = new Backdrop(this.scene, LOOK);
+    this.backdrop = new Backdrop(this.scene);
     // Bake the sky once as a reflection, so wet slate and brass pick up the moonlight.
     const pmrem = new THREE.PMREMGenerator(this.renderer), skyOnly = new THREE.Scene();
     skyOnly.add(this.backdrop.sky);
@@ -98,16 +88,20 @@ export class Scene {
     this.courier = new Courier(this.scene);
     this.ghost = new Courier(this.scene, true);
 
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2, depthTexture: new THREE.DepthTexture(1, 1) }));
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.5, 0.9); // works at half resolution
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
-    this.grade = new ShaderPass(GRADE);
-    this.grade.uniforms.tDepth.value = this.composer.renderTarget2.depthTexture; // the buffer RenderPass draws into
-    this.composer.addPass(this.grade);
+    this.composer.addPass(new ShaderPass(GRADE));
 
     addEventListener('resize', () => this.#resize());
+    this.#resize();
+  }
+
+  /** Behind the menu the whole view slides right, so the courier is not hidden by the panel. */
+  setRiding(riding) {
+    this.#riding = riding;
     this.#resize();
   }
 
@@ -118,8 +112,9 @@ export class Scene {
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(ratio);
     this.composer.setSize(w, h);
-    this.grade.uniforms.texel.value.set(1 / (w * ratio), 1 / (h * ratio));
     this.camera.aspect = w / h;
+    if (this.#riding || w < 900) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w, h, -200, 0, w, h);
     this.camera.updateProjectionMatrix();
     // Portrait phones need the camera further back; thin the fog to match so the view is no murkier.
     this.#reach = Math.min(Math.max(1, 0.95 / this.camera.aspect), 1.6);
@@ -181,9 +176,8 @@ export class Scene {
     this.#placeGhost(dt);
     this.#weather(dt);
 
-    this.#focus.set(FLIGHT_X(this.z - 4) * 0.85 + FLIGHT_X(this.z) * 0.15, LOOK.low ? this.#altitude + 1.3 : this.#altitude * 0.55, this.z - LOOK_AHEAD);
-    if (LOOK.low) this.camera.position.set(FLIGHT_X(this.z + 3) + CAMERA.x, this.#altitude + CAMERA.y * this.#reach, this.z + CAMERA.z * this.#reach);
-    else this.camera.position.set(this.#focus.x + CAMERA.x, 13 + CAMERA.y * this.#reach, this.z + CAMERA.z * this.#reach);
+    this.#focus.set(FLIGHT_X(this.z - 4) * 0.85 + FLIGHT_X(this.z) * 0.15, this.#altitude + 1.3, this.z - LOOK_AHEAD);
+    this.camera.position.set(FLIGHT_X(this.z + 3) + CAMERA.x, this.#altitude + CAMERA.y * this.#reach, this.z + CAMERA.z * this.#reach);
     this.camera.lookAt(this.#focus);
     this.backdrop.update(dt, this.camera, this.#flash);
 

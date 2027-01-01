@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LOOK } from './looks.js';
+import { NIGHT } from './palette.js';
 
 const ROWS = 28;
 const COLS = 19;
@@ -205,7 +205,7 @@ export class City {
     smokeGeo.setAttribute('from', this.smokeAt);
     this.smoke = new THREE.Mesh(smokeGeo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { time: this.time, map: { value: glow.map }, tint: { value: new THREE.Color(LOOK.mist).multiplyScalar(0.55) } },
+      uniforms: { time: this.time, map: { value: glow.map }, tint: { value: new THREE.Color(NIGHT.mist).multiplyScalar(0.55) } },
       vertexShader: `attribute vec4 from; uniform float time; varying vec2 vUv; varying float vA;
         void main() {
           float age = fract(time * 0.16 + from.w);
@@ -265,19 +265,21 @@ export class City {
       const z = rowZ + (rnd() - 0.5) * 1.6;
       const off = Math.abs(x - FLIGHT_X(z));
       const nearPath = off < 8;
-      const tower = off > 11 && rnd() < 0.17;
+      const mark = Math.round(-z / LANDMARK_EVERY), toMark = z + mark * LANDMARK_EVERY; // how far this side of the clock tower
+      const clear = Math.hypot(x - landmarkX(mark), toMark) > 6.5;
+      const blocksClock = toMark > 0 && toMark < 40 && Math.sign(x - FLIGHT_X(z)) === (mark % 2 ? 1 : -1);
+      const tower = off > 11 && !blocksClock && rnd() < 0.19;
       const w = tower ? 2.8 + rnd() * 1 : 4 + rnd() * 2;
       const d = tower ? w : 4 + rnd() * 2.2;
       // Roofs climb away from the flight path, so the rider runs along a valley.
-      const h = tower ? 13 + rnd() * 7 : 5 + rnd() * (nearPath ? 3 : 6) + (LOOK.low ? Math.min(off, 30) * 0.16 : 0);
+      const h = tower ? 13 + rnd() * 7 : 5 + rnd() * (nearPath ? 3 : 6) + Math.min(off, 30) * 0.16;
       const turned = rnd() < 0.5;
-      const mark = Math.round(-z / LANDMARK_EVERY), clear = Math.hypot(x - landmarkX(mark), z + mark * LANDMARK_EVERY) > 6.5; // leave room for the clock towers
       const roofH = tower ? 0 : 2.3 + rnd() * 2.2;
       const tint = 0.05 + rnd() * 0.07;
 
       this.#put(this.walls, i, x, 0, z, w * +clear, h, d * +clear, 0, this.#c.setRGB(tint * (1.15 + rnd() * 0.5), tint * 1.05, tint));
-      const slate = 0.15 + rnd() * 0.17, [r, g, b] = LOOK.slate;
-      this.#c.setRGB(slate * r * (0.85 + rnd() * 0.4), slate * g, slate * b);
+      const slate = 0.15 + rnd() * 0.17;
+      this.#c.setRGB(slate * (0.77 + rnd() * 0.36), slate, slate * 1.35);
       this.#put(this.roofs, i, x, h, z, ((turned ? d : w) + 0.8) * +(!tower && clear), roofH, ((turned ? w : d) + 0.6) * +(!tower && clear), turned ? Math.PI / 2 : 0, this.#c);
       this.#put(this.spires, i, x, h, z, w * +(tower && clear), (6 + rnd() * 4) * +tower, w * +(tower && clear), 0, this.#c);
 

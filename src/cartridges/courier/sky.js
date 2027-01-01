@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NIGHT } from './palette.js';
 
 const NOISE = `
   float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -31,13 +32,13 @@ function skylineTexture(seed, tall) {
 
 /** Everything behind and between the houses: sky, moon, far skylines and low mist. */
 export class Backdrop {
-  constructor(scene, look) {
+  constructor(scene) {
     const colour = (hex) => ({ value: new THREE.Color(hex) });
     this.flash = { value: 0 };
     this.time = { value: 0 };
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(185, 32, 20), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { horizon: colour(look.horizon), zenith: colour(look.zenith), moon: colour(look.moon), flash: this.flash, time: this.time },
+      uniforms: { horizon: colour(NIGHT.horizon), zenith: colour(NIGHT.zenith), moon: colour(NIGHT.moon), flash: this.flash, time: this.time },
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `varying vec3 vDir; uniform vec3 horizon, zenith, moon; uniform float flash, time; ${NOISE}
         void main() {
@@ -61,10 +62,10 @@ export class Backdrop {
     this.sky.renderOrder = -10;
     scene.add(this.sky);
 
-    this.ridges = [[172, 50, 0.62, 11, 0.25], [140, 38, 0.38, 29, 0.14]].map(([far, high, haze, seed, tall], i) => {
+    this.ridges = [[172, 50, 0.92, 11, 0.25], [140, 38, 0.8, 29, 0.14]].map(([far, high, haze, seed, tall], i) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(520, high), new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, fog: false,
-        uniforms: { map: { value: skylineTexture(seed, tall) }, horizon: colour(look.horizon), zenith: colour(look.zenith), haze: { value: haze }, shift: { value: 0 } },
+        uniforms: { map: { value: skylineTexture(seed, tall) }, horizon: colour(NIGHT.horizon), zenith: colour(NIGHT.zenith), haze: { value: haze }, shift: { value: 0 } },
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `varying vec2 vUv; uniform sampler2D map; uniform vec3 horizon, zenith; uniform float haze, shift;
           void main() {
@@ -81,7 +82,7 @@ export class Backdrop {
       return m;
     });
 
-    this.mists = [[3, 0.5, 0xc87a34], [6.5, 0.34, look.mist], [9.5, 0.2, look.mist]].map(([y, power, hex], i) => {
+    this.mists = [[3, 0.5, 0xc87a34], [6.5, 0.34, NIGHT.mist], [9.5, 0.2, NIGHT.mist]].map(([y, power, hex], i) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, fog: false,
         uniforms: { tint: colour(hex), power: { value: power }, time: this.time, seed: { value: i * 17 } },
