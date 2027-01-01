@@ -79,6 +79,7 @@ export function mount(canvas) {
     const finished = shift.elapsed >= shift.lengthS;
     shift.audio.close();
     scene.setGhost(null);
+    scene.setRiding(false);
     shift = null;
     return {
       completedDrops: 0, onTimeDrops: 0, brassMarksEarned: 0, distanceKm, trophiesUnlocked: [],
@@ -90,6 +91,7 @@ export function mount(canvas) {
   return {
     startShift({ durationMinutes, ghost, ridesSoFar, usualRpm, finishedShifts, spokenCalls }) {
       const story = chapter(finishedShifts);
+      scene.setRiding(true);
       shift = {
         lengthS: durationMinutes * 60, elapsed: 0, distanceKm: 0, audio: new CourierAudio(), spokenCalls,
         ghost, gapM: 0, ghostRpm: 0, ahead: true, passedAt: 0,
@@ -112,6 +114,7 @@ export function mount(canvas) {
       scene.render(telemetry, realDt);
       return shift && shift.elapsed >= shift.lengthS ? endShift() : null;
     },
+    fps: () => scene.fps,
     status() {
       const { contract, contractS, contractOpen, ghost, gapM } = shift;
       return {
