@@ -119,15 +119,15 @@ export function achievements(rides) {
   return [
     ['First Night Out', 'Finish a shift', done.length, 1],
     ['Three-Night Week', 'Ride 3 times in one week', max(weeks.map((w) => w.length)), 3],
-    ['Regular on the Rota', 'Ride every week for 4 weeks', longestWeekRun(byWeek(rides).keys()), 4],
-    ['Guild Standard', 'Ride 150 minutes in one week', max(weeks.map((w) => total(w, 'minutes'))), 150],
+    ['Regular Shift', 'Ride every week for 4 weeks', longestWeekRun(byWeek(rides).keys()), 4],
+    ['Full-Timer', 'Ride 150 minutes in one week', max(weeks.map((w) => total(w, 'minutes'))), 150],
     ['Back on Shift', 'Return after 10 days away', longestGapDays(rides) >= 10 ? 1 : 0, 1],
     ['Beat the Old Route', 'Go farther than your best at that length', personalBests(rides), 1],
     ['Steady Legs', 'Average 70 RPM over a full shift', max(done.map((r) => r.avgRpm ?? 0)), 70],
-    ['Stoke the Furnace', 'Spend 20 minutes in zone 3 or above in one ride', max(rides.map((r) => r.hardMinutes ?? 0)), 20],
-    ['Good as Your Word', 'Complete 5 contracts', rides.filter((r) => r.contractDone).length, 5],
+    ['Running Hot', 'Spend 20 minutes in zone 3 or above in one ride', max(rides.map((r) => r.hardMinutes ?? 0)), 20],
+    ['Bonus Hunter', 'Earn 5 bonuses', rides.filter((r) => r.contractDone).length, 5],
     ['The Long Haul', 'Finish a 60-minute shift', max(done.map((r) => r.plannedMinutes)), 60],
-    ['Thousand-Minute Courier', 'Ride 1,000 minutes in all', total(rides, 'minutes'), 1000],
+    ['Thousand-Minute Rider', 'Ride 1,000 minutes in all', total(rides, 'minutes'), 1000],
   ].map(([name, how, have, need]) => ({ name, how, have: Math.min(have, need), need, earned: have >= need - 0.05 }));
 }
 

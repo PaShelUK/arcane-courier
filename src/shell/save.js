@@ -1,3 +1,4 @@
+// These keep the game's first name: renaming them would strand every saved ride.
 const KEY = 'night-shift-bank';
 const RIDE_KEY = 'night-shift-ride-in-progress';
 const MIN_MINUTES = 1; // shorter than this is a false start, not a ride
@@ -29,7 +30,7 @@ export function parseSave(text) {
       && isCount(h.plannedMinutes) && STATS.every((k) => h[k] == null || isCount(h[k]))
       && Object.values(h.pulseAt ?? {}).every(isCount))
     && Object.values(s.ghosts ?? {}).every((g) => Array.isArray(g) && g.length > 1 && g.every(isCount));
-  if (!ok) throw new Error('That file is not a Night-Shift backup.');
+  if (!ok) throw new Error('That file is not a backup from this game.');
   s.ghosts ??= {}; // backups made before ghosts existed
   s.profile.spokenCalls ??= true;
   return s;

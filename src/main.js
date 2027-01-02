@@ -65,7 +65,7 @@ $('spoken').addEventListener('change', (e) => {
 $('export').addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob([bank.export()], { type: 'application/json' }));
   const day = new Date().toLocaleDateString('en-CA');
-  Object.assign(document.createElement('a'), { href: url, download: `night-shift-backup-${day}.json` }).click();
+  Object.assign(document.createElement('a'), { href: url, download: `still-hot-backup-${day}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 });
 
@@ -82,7 +82,7 @@ $('import-file').addEventListener('change', async (e) => {
     say('Backup restored.');
     warnIfUnsaved();
   } catch {
-    say('That file is not a Night-Shift backup.');
+    say('That file is not a backup from this game.');
   } finally {
     e.target.value = '';
   }
@@ -258,7 +258,7 @@ function finish(summary) {
   showBank();
   const result = `${desk ? 'Desk test' : 'Shift'} over: ${Math.round(record.minutes)} min, ${summary.distanceKm.toFixed(1)} km.`;
   const notes = logged
-    ? [desk ? '' : compareWithLast(realRides()), figures.contractDone ? 'Contract complete.' : '', story]
+    ? [desk ? '' : compareWithLast(realRides()), figures.contractDone ? 'Bonus earned.' : '', story]
     : ['Rides under a minute are not logged.'];
   openLog([result, ...notes].filter(Boolean).join(' '), earned);
   warnIfUnsaved();
@@ -275,8 +275,8 @@ function drawHud(t) {
   const { call, gapM, contract } = cartridge.status();
   $('hud-call').textContent = call;
   $('hud-ghost').textContent = gapM === null ? '' : Math.abs(gapM) < 10 ? 'Level with your ghost' : `${Math.round(Math.abs(gapM))} m ${gapM > 0 ? 'ahead of' : 'behind'} your ghost`;
-  $('hud-contract').textContent = !contract ? '' : contract.seconds >= contract.needed ? 'Contract complete'
-    : `${contract.target}: ${minSec(contract.seconds)} of ${minSec(contract.needed)}`;
+  $('hud-contract').textContent = !contract ? '' : contract.seconds >= contract.needed ? 'Bonus earned'
+    : `Bonus ${contract.target}: ${minSec(contract.seconds)} of ${minSec(contract.needed)}`;
   $('hud-message').textContent = sensors.cadence === 'lost' ? 'Cadence sensor lost. Reconnecting'
     : sensors.cadence === 'wrong-mode' ? 'Sensor is in speed mode'
     : !awake && ride.elapsed < 10 ? 'Screen may sleep on this device' : '';

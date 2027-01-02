@@ -16,7 +16,7 @@ const LOOK_AHEAD = 16;
 const MIN_FPS = 45;
 const FPS_WINDOW_S = 4;
 
-/** Final grade: cool shadows, a little contrast and a vignette. */
+/** Final grade: cold shadows, a little contrast and a vignette. */
 const GRADE = {
   uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -24,8 +24,8 @@ const GRADE = {
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.3, 0.59, 0.11));
-      c += vec3(0.0, 0.04, 0.08) * (1.0 - smoothstep(0.0, 0.45, l));
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.3);
+      c += vec3(0.0, 0.025, 0.05) * (1.0 - smoothstep(0.0, 0.45, l));
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.5);
       c *= 1.0 - 0.42 * smoothstep(0.35, 0.85, length(vUv - 0.5));
       gl_FragColor = vec4(c, 1.0);
     }`,
@@ -40,7 +40,7 @@ export class Scene {
   #speed = 0;
   #reach = 1;
   #riding = false;
-  #tier = 0; // 0: everything, 1: lower resolution, 2: also no bloom or shadows
+  #tier = 0; // 0: everything, 1: lower resolution, 2: also no bloom
   #frames = 0;
   #frameTime = 0;
   #strikeIn = 14;
@@ -54,29 +54,21 @@ export class Scene {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMappingExposure = 1.05;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(NIGHT.horizon);
     this.scene.fog = new THREE.FogExp2(NIGHT.horizon, FOG);
     this.camera = new THREE.PerspectiveCamera(38, 1, 1, 190);
 
-    this.sky = new THREE.HemisphereLight(0x5f8ab5, 0x2a1608, 1.3);
-    this.moon = new THREE.DirectionalLight(NIGHT.moon, 3.2);
-    this.moon.castShadow = true;
-    this.moon.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.moon.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 130 });
-    this.moon.shadow.bias = -0.002;
-    this.moon.shadow.normalBias = 0.08;
-    this.scene.add(this.sky, this.moon, this.moon.target);
-
-    this.street = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x0b0e12 }));
-    this.scene.add(this.street);
+    this.sky = new THREE.HemisphereLight(0x5a4a8a, 0x3a0f2a, 1.0);
+    const pink = new THREE.DirectionalLight(0xff4a90, 1.1), blue = new THREE.DirectionalLight(0x3fc8ff, 0.9);
+    pink.position.set(-3, 1.5, 1);
+    blue.position.set(3, 2, 0.5);
+    this.scene.add(this.sky, pink, blue);
 
     this.backdrop = new Backdrop(this.scene);
-    // Bake the sky once as a reflection, so wet slate and brass pick up the moonlight.
+    // Bake the sky once as a reflection, so wet paint and chrome pick up the city's glow.
     const pmrem = new THREE.PMREMGenerator(this.renderer), skyOnly = new THREE.Scene();
     skyOnly.add(this.backdrop.sky);
     this.scene.environment = pmrem.fromScene(skyOnly, 0, 1, 400).texture;
@@ -90,7 +82,7 @@ export class Scene {
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.5, 0.9); // works at half resolution
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.5, 0.9); // works at half resolution
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(new ShaderPass(GRADE));
@@ -99,7 +91,7 @@ export class Scene {
     this.#resize();
   }
 
-  /** Behind the menu the whole view slides right, so the courier is not hidden by the panel. */
+  /** Behind the menu the whole view slides right, so the rider is not hidden by the panel. */
   setRiding(riding) {
     this.#riding = riding;
     this.#resize();
@@ -145,7 +137,7 @@ export class Scene {
     this.fps = `${Math.round(this.#frames / this.#frameTime)} FPS, quality ${3 - this.#tier} of 3`;
     if (!this.#pinned && this.#tier < 2 && this.#frames / this.#frameTime < MIN_FPS) {
       this.#tier++;
-      if (this.#tier === 2) this.moon.castShadow = this.bloom.enabled = false;
+      if (this.#tier === 2) this.bloom.enabled = false;
       this.#resize();
     }
     this.#frames = this.#frameTime = 0;
@@ -159,7 +151,7 @@ export class Scene {
       this.onThunder();
     }
     this.#flash *= Math.exp(-dt * 3.2);
-    this.sky.intensity = 1.3 + this.#flash * 2;
+    this.sky.intensity = 1.0 + this.#flash * 2;
   }
 
   render(telemetry, realDt) {
@@ -181,11 +173,6 @@ export class Scene {
     this.camera.lookAt(this.#focus);
     this.backdrop.update(dt, this.camera, this.#flash);
 
-    // Move the shadow frustum in whole steps, or shadow edges crawl as the city scrolls.
-    const sx = Math.round(this.#focus.x / 4) * 4, sz = Math.round((this.z - 14) / 4) * 4;
-    this.moon.target.position.set(sx, 0, sz);
-    this.moon.position.set(sx - 34, 58, sz - 26);
-    this.street.position.set(this.#focus.x, 0, this.z);
     this.rain.update(dt, this.#focus);
 
     this.composer.render(dt);
