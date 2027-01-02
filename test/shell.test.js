@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { parseCsc, parseHeartRate, CrankCounter } from '../src/shell/parsers.js';
 import { Telemetry, zoneFromBpm } from '../src/shell/telemetry.js';
 import { RideStats, weeklyMinutes, achievements, compareWithLast, pulseTrend } from '../src/shell/log.js';
 import { pickContract } from '../src/cartridges/courier/contracts.js';
-import { chapter, CHAPTER_COUNT } from '../src/cartridges/courier/story.js';
+import { chapter, CHAPTER_COUNT, BONUS, PASSED, PASSED_BY, clipName } from '../src/cartridges/courier/story.js';
 import { SaveBank, parseSave } from '../src/shell/save.js';
 
 const view = (...bytes) => new DataView(Uint8Array.from(bytes).buffer);
@@ -139,16 +140,23 @@ test('achievements: earned at the right moment, not before', () => {
   assert.equal(compareWithLast([ride(1)]), '');
 });
 
-test('every radio call is under ten words, bonuses included', () => {
-  const words = (line) => line.trim().split(/\s+/).length;
+test('every spoken line is under ten words, has a known speaker and its own recording', () => {
+  const all = [...Object.values(BONUS), ...PASSED, ...PASSED_BY];
   for (let n = 0; n < CHAPTER_COUNT; n++) {
-    const { calls } = chapter(n);
-    assert.equal(calls.length, 6);
-    for (const c of calls) assert.ok(words(c.words) < 10, c.words);
+    const { intro, scenes } = chapter(n);
+    assert.equal(scenes.length, 6);
+    all.push(...intro, ...scenes.flatMap((s) => s.lines));
   }
+  for (const { who, words } of all) {
+    assert.ok(who, words);
+    assert.ok(words.split(/\s+/).length < 10, words);
+    const clip = new URL(`../src/cartridges/courier/voices/${clipName({ who, words })}.mp3`, import.meta.url);
+    assert.ok(existsSync(clip), `no recording: ${words}`);
+  }
+  const distinct = new Set(all.map((l) => `${l.who} ${l.words}`));
+  assert.equal(new Set(all.map(clipName)).size, distinct.size);
   for (let n = 0; n < 6; n++) for (const rpm of [30, 70, 120]) {
     const c = pickContract(n, rpm);
-    assert.ok(words(c.call) < 10, c.call);
     assert.ok(c.lo >= 50 && c.lo <= 110 && c.hi > c.lo);
   }
 });

@@ -273,7 +273,7 @@ function drawHud(t) {
   $('hud-hr').firstChild.textContent = t.bpm ?? t.hrZone;
   $('hud-hr').lastChild.textContent = t.bpm ? `BPM, zone ${t.hrZone}` : 'Effort zone';
   const { call, gapM, contract } = cartridge.status();
-  $('hud-call').textContent = call;
+  $('hud-call').textContent = call ? `${call.who}: ${call.words}` : '';
   $('hud-ghost').textContent = gapM === null ? '' : Math.abs(gapM) < 10 ? 'Level with your ghost' : `${Math.round(Math.abs(gapM))} m ${gapM > 0 ? 'ahead of' : 'behind'} your ghost`;
   $('hud-contract').textContent = !contract ? '' : contract.seconds >= contract.needed ? 'Bonus earned'
     : `Bonus ${contract.target}: ${minSec(contract.seconds)} of ${minSec(contract.needed)}`;

@@ -1,12 +1,19 @@
-/** Everything here is synthesised: rain hiss, thunder rumble and a turbine that follows cadence. */
+import { clipName } from './story.js';
+
+const CLIPS = import.meta.glob('./voices/*.mp3', { eager: true, query: '?url', import: 'default' });
+
+/** Rain hiss, thunder rumble and a turbine that follows cadence are synthesised; the voices are recordings. */
 export class CourierAudio {
   constructor() {
     const ctx = (this.ctx = new AudioContext());
+    this.clips = new Map();
     this.out = ctx.createDynamicsCompressor();
     this.master = ctx.createGain();
     this.master.gain.setValueAtTime(0, ctx.currentTime);
     this.master.gain.linearRampToValueAtTime(0.8, ctx.currentTime + 2);
     this.master.connect(this.out).connect(ctx.destination);
+    this.bed = ctx.createGain(); // everything but the voices, so it can dip under them
+    this.bed.connect(this.master);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const samples = this.noise.getChannelData(0);
@@ -19,7 +26,7 @@ export class CourierAudio {
     this.humFilter.type = 'lowpass';
     this.humGain = ctx.createGain();
     this.humGain.gain.value = 0;
-    this.humFilter.connect(this.humGain).connect(this.master);
+    this.humFilter.connect(this.humGain).connect(this.bed);
     this.hum = [1, 1.007, 2.01].map((ratio) => {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
@@ -31,7 +38,7 @@ export class CourierAudio {
     this.whine.type = 'triangle';
     this.whineGain = ctx.createGain();
     this.whineGain.gain.value = 0;
-    this.whine.connect(this.whineGain).connect(this.master);
+    this.whine.connect(this.whineGain).connect(this.bed);
     this.whine.start();
     document.addEventListener('visibilitychange', this.#followVisibility);
   }
@@ -53,7 +60,7 @@ export class CourierAudio {
     filter.frequency.value = frequency;
     const gain = this.ctx.createGain();
     gain.gain.value = level;
-    this.#loop().connect(filter).connect(gain).connect(this.master);
+    this.#loop().connect(filter).connect(gain).connect(this.bed);
   }
 
   setRpm(rpm) {
@@ -80,18 +87,41 @@ export class CourierAudio {
     gain.gain.linearRampToValueAtTime(0.75, t + 1.1);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 5);
     const src = this.#loop();
-    src.connect(filter).connect(gain).connect(this.master);
+    src.connect(filter).connect(gain).connect(this.bed);
     src.stop(t + 5);
   }
 
-  /** Uses the device's own voice, so there is nothing to download. Silent where there is none. */
-  speak(words) {
-    if (!globalThis.speechSynthesis) return;
-    const line = new SpeechSynthesisUtterance(words.replace('RPM', 'R P M').replace('+', ' or more'));
+  /** Fetched up front, so a wifi drop mid-ride does not lose the story. */
+  load(lines) {
+    for (const line of lines) {
+      const name = clipName(line);
+      const url = CLIPS[`./voices/${name}.mp3`];
+      if (!url) continue;
+      fetch(url).then((r) => r.arrayBuffer()).then((data) => this.ctx.decodeAudioData(data))
+        .then((buffer) => this.clips.set(name, buffer)).catch(() => {}); // speak() has a fallback
+    }
+  }
+
+  /** Plays the recording and returns the seconds until the next line, or falls back to the device's own voice. */
+  speak({ who, words }) {
+    const buffer = this.clips.get(clipName({ who, words }));
+    if (buffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(this.master);
+      src.start();
+      const t = this.ctx.currentTime;
+      this.bed.gain.setTargetAtTime(0.4, t, 0.1);
+      this.bed.gain.setTargetAtTime(1, t + buffer.duration, 0.4);
+      return buffer.duration + 0.35;
+    }
+    if (!globalThis.speechSynthesis) return 0;
+    const line = new SpeechSynthesisUtterance(words);
     line.lang = 'en-GB';
     line.rate = 0.95;
     line.pitch = 0.8;
     speechSynthesis.speak(line);
+    return 0;
   }
 
   close() {
