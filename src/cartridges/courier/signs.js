@@ -55,8 +55,20 @@ function painted(width, height, paint) {
   return t;
 }
 
-/** One texture for every street sign: eight tall blades on top, sixteen wide panels below. */
-export const signAtlas = () => painted(1024, 1024, (g) => {
+/** Invented brands, some of them from the radio story: words, a small line, colours and a picture. */
+const POSTERS = [
+  { text: ['HALCYON', 'GRID'], small: 'we own the dark', from: '#06122e', to: '#1d6fd1', ink: '#bfe6ff', icon: 'eye' },
+  { text: ['VICE', 'FM'], small: 'still gorgeous', from: '#2a0636', to: '#e0267a', ink: '#ffd9ec', icon: 'lips' },
+  { text: ['REGRET'], small: 'see you tomorrow', from: '#04262a', to: '#12a394', ink: '#d6fff4', icon: 'martini' },
+  { text: ['FOREVER'], small: 'bike finance', from: '#3b0d02', to: '#ff8a1e', ink: '#fff0cf', icon: 'heart' },
+  { text: ['LUCKY', 'NIGHT'], small: 'casino, floor 90', from: '#1b0a3d', to: '#7a3cff', ink: '#ffe14a', icon: 'dice' },
+  { text: ['STILL', 'HOT'], small: 'pizza by air', from: '#3a0512', to: '#f2500e', ink: '#fff1c9', icon: 'slice' },
+  { text: ['DREAM', 'RENTAL'], small: 'by the hour', from: '#071a3f', to: '#39a7ff', ink: '#ffffff', icon: 'eye' },
+  { text: ['CLUB', 'EDEN'], small: 'members only', from: '#14052b', to: '#c01a8a', ink: '#9df3ff', icon: 'heart' },
+];
+
+/** One texture for every sign: tall blades and wide panels on the left half, posters on the right. */
+export const signAtlas = () => painted(2048, 1024, (g) => {
   const board = (x, y, w, h, colour) => {
     g.fillStyle = '#0b0812'; g.fillRect(x, y, w, h);
     g.beginPath(); g.roundRect(x + 9, y + 9, w - 18, h - 18, 10);
@@ -74,12 +86,26 @@ export const signAtlas = () => painted(1024, 1024, (g) => {
     if (ICONS[name]) icon(g, name, x + 128, y + 64, 0.85, colour);
     else words(g, name, x + 128, y + 66, 62, colour, 214);
   });
+  POSTERS.forEach(({ text, small, from, to, ink, icon: picture }, i) => {
+    const x = 1024 + (i % 4) * 256, y = (i >> 2) * 512;
+    const back = g.createLinearGradient(x, y, x + 90, y + 512);
+    back.addColorStop(0, from); back.addColorStop(1, to);
+    g.fillStyle = back; g.fillRect(x, y, 256, 512);
+    icon(g, picture, x + 128, y + 130, 1.55, ink, 3);
+    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+    text.forEach((line, k) => { g.font = `80px ${FONT}`; g.fillText(line, x + 128, y + 310 + (k - (text.length - 1) / 2) * 82, 226); });
+    g.font = `34px ${FONT}`; g.fillText(small, x + 128, y + 448, 220);
+    g.fillStyle = 'rgb(0 0 0 / .22)'; // LED rows
+    for (let r = 0; r < 512; r += 5) g.fillRect(x, y + r, 256, 1.6);
+  });
 });
 
-/** Where sign i sits in the atlas as [u, v, width, height]; blades and panels are numbered separately. */
-export const bladeCell = (i) => [(i % 8) / 8, 0.5, 1 / 8, 0.5];
-export const panelCell = (i) => [(i % 4) / 4, (3 - ((i >> 2) % 4)) / 8, 1 / 4, 1 / 8];
+/** Where sign i of each kind sits in the atlas as [u, v, width, height]. */
+export const bladeCell = (i) => [(i % 8) / 16, 0.5, 1 / 16, 0.5];
+export const panelCell = (i) => [(i % 4) / 8, (3 - ((i >> 2) % 4)) / 8, 1 / 8, 1 / 8];
+export const posterCell = (i) => [0.5 + (i % 4) / 8, i % 8 < 4 ? 0.5 : 0, 1 / 8, 0.5];
 export const signColour = (blade, i) => NEON[(blade ? i % 8 : (i % 16) * 3 + 1) % NEON.length];
+export const posterColour = (i) => POSTERS[i % 8].to;
 
 /** The two tower-sized adverts. */
 export const advert = (pizza) => painted(512, 896, (g) => {

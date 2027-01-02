@@ -7,7 +7,7 @@ const NOISE = `
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1 + 7.0) * 0.28 + noise(p * 4.3 + 3.0) * 0.17; }`;
 
-/** Far towers: red marks the shape, green a cool window, blue a pink one. */
+/** Far towers: red marks the shape, green a cool window, blue an amber one. */
 function skylineTexture(seed, tall) {
   const c = Object.assign(document.createElement('canvas'), { width: 2048, height: 256 });
   const g = c.getContext('2d');
@@ -30,7 +30,7 @@ function skylineTexture(seed, tall) {
   return t;
 }
 
-/** Everything behind and between the towers: lit smog, searchlights, far skylines, the wet street and low mist. */
+/** Everything behind and between the towers: storm clouds, searchlights, far skylines, the wet street and low mist. */
 export class Backdrop {
   constructor(scene) {
     const colour = (hex) => ({ value: new THREE.Color(hex) });
@@ -47,23 +47,26 @@ export class Backdrop {
         }
         void main() {
           vec3 d = normalize(vDir);
-          vec3 c = mix(horizon, zenith, smoothstep(0.0, 0.5, d.y));
-          vec2 p = d.xz / max(d.y + 0.16, 0.05);
-          float cloud = smoothstep(0.35, 0.8, fbm(p * 1.1 + time * 0.01));
-          // Cloud bellies catch the city's light: pink ahead, colder to the sides
-          vec3 lit = mix(haze, cool, smoothstep(0.1, 0.7, abs(d.x + 0.15)));
-          c += lit * cloud * exp(-max(d.y, 0.0) * 5.0) * 0.24;
-          c += haze * exp(-abs(d.y) * 14.0) * exp(-abs(d.x + 0.1) * 2.0) * 0.16 * step(d.z, 0.0);
-          c += vec3(0.5, 0.75, 1.0) * (beam(d, -0.34, 0.9) + beam(d, 0.12, 1.2) + beam(d, 0.5, 0.8)) * 0.14 * (0.6 + cloud);
-          c += vec3(0.7, 0.75, 1.0) * flash * (0.2 + cloud) * 0.3;
+          vec3 c = mix(horizon, zenith, smoothstep(0.0, 0.55, d.y));
+          // Storm clouds: billows lit from below and behind, so each has a bright edge and a dark belly
+          vec2 p = d.xz / max(d.y + 0.24, 0.08) * 1.5 + time * vec2(0.006, 0.012);
+          p += fbm(p * 0.9) * 0.9;
+          float n = fbm(p) + noise(p * 9.0) * 0.07, cloud = smoothstep(0.36, 0.66, n);
+          float torn = clamp((n - fbm(p + vec2(0.05, 0.22))) * 3.2 + 0.12, 0.0, 1.0) * cloud;
+          float low = exp(-max(d.y, 0.0) * 2.2);
+          c = mix(c, zenith * 1.8 + horizon * 0.12, cloud * 0.7);
+          c += cool * torn * (0.2 + 0.55 * low);
+          c += mix(haze, cool, smoothstep(0.05, 0.5, abs(d.x + 0.12))) * exp(-abs(d.y) * 9.0) * 0.16 * step(d.z, 0.0);
+          c += vec3(0.5, 0.75, 1.0) * (beam(d, -0.34, 0.9) + beam(d, 0.12, 1.2) + beam(d, 0.5, 0.8)) * 0.07 * (0.6 + cloud);
+          c += vec3(0.7, 0.75, 1.0) * flash * (0.15 + torn * 1.6 + cloud * 0.4) * 0.4;
           gl_FragColor = vec4(c, 1.0);
         }`,
     }));
     this.sky.frustumCulled = false;
-    this.sky.renderOrder = -10;
+    this.sky.renderOrder = 10; // after the city, so hidden sky costs nothing
     scene.add(this.sky);
 
-    this.ridges = [[172, 92, 0.85, 11, 0.3], [150, 62, 0.62, 29, 0.2]].map(([far, high, haze, seed, tall], i) => {
+    this.ridges = [[172, 74, 0.85, 11, 0.24], [150, 50, 0.62, 29, 0.16]].map(([far, high, haze, seed, tall], i) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(520, high), new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, fog: false,
         uniforms: { map: { value: skylineTexture(seed, tall) }, horizon: colour(NIGHT.horizon), zenith: colour(NIGHT.zenith), haze: { value: haze }, shift: { value: 0 } },
@@ -72,7 +75,7 @@ export class Backdrop {
           void main() {
             vec4 t = texture2D(map, vec2(vUv.x * 1.4 + shift, vUv.y));
             vec3 c = mix(mix(zenith, horizon, haze * 0.8), horizon, smoothstep(0.5, 0.0, vUv.y));
-            c += (vec3(0.4, 0.85, 1.0) * t.g + vec3(1.0, 0.3, 0.55) * t.b) * t.a * (1.0 - haze * 0.6);
+            c += 0.75 * (vec3(0.3, 0.9, 1.0) * t.g + vec3(1.3, 0.62, 0.18) * t.b) * t.a * (1.0 - haze * 0.6);
             gl_FragColor = vec4(c, t.a);
           }`,
       }));
@@ -102,11 +105,13 @@ export class Backdrop {
         float f = vD * 0.0115;
         gl_FragColor = vec4(mix(horizon, c, exp(-f * f)), 1.0);
       }`);
-    const mists = [[3, 0.45, NIGHT.haze], [8, 0.26, NIGHT.mist]].map(([y, power, hex], i) => flat(260, y, { tint: colour(hex), power: { value: power }, seed: { value: i * 17 } }, `uniform vec3 tint; uniform float power, seed;
+    const mists = [[3, 0.5, NIGHT.haze]].map(([y, power, hex], i) => flat(260, y, { tint: colour(hex), power: { value: power }, seed: { value: i * 17 } }, `uniform vec3 tint; uniform float power, seed;
       void main() {
         float n = smoothstep(0.35, 0.8, fbm(vP * 0.055 + seed + vec2(time * 0.05, time * 0.02)));
         gl_FragColor = vec4(tint * 0.4, n * power * smoothstep(8.0, 24.0, vD) * (1.0 - smoothstep(70.0, 125.0, vD)));
       }`, { transparent: true, depthWrite: false }));
+    street.renderOrder = 5; // after the buildings, which cover most of it
+    this.mists = mists;
     this.ground = [street, ...mists];
   }
 

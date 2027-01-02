@@ -10,8 +10,8 @@ import { Courier } from './courier.js';
 import { Backdrop } from './sky.js';
 import { NIGHT } from './palette.js';
 
-const CAMERA = new THREE.Vector3(2.4, 5, 14);
-const FOG = 0.0115;
+const CAMERA = new THREE.Vector3(2.4, 4.4, 14);
+const FOG = 0.0108;
 const LOOK_AHEAD = 16;
 const MIN_FPS = 45;
 const FPS_WINDOW_S = 4;
@@ -40,7 +40,7 @@ export class Scene {
   #speed = 0;
   #reach = 1;
   #riding = false;
-  #tier = 0; // 0: everything, 1: lower resolution, 2: also no bloom
+  #tier = 0; // 0: everything, 1: lower resolution, 2: also no bloom or haze
   #frames = 0;
   #frameTime = 0;
   #strikeIn = 14;
@@ -61,8 +61,8 @@ export class Scene {
     this.scene.fog = new THREE.FogExp2(NIGHT.horizon, FOG);
     this.camera = new THREE.PerspectiveCamera(38, 1, 1, 190);
 
-    this.sky = new THREE.HemisphereLight(0x5a4a8a, 0x3a0f2a, 1.0);
-    const pink = new THREE.DirectionalLight(0xff4a90, 1.1), blue = new THREE.DirectionalLight(0x3fc8ff, 0.9);
+    this.sky = new THREE.HemisphereLight(0x4a6cae, 0x2a1030, 1.15);
+    const pink = new THREE.DirectionalLight(0xff4a90, 0.7), blue = new THREE.DirectionalLight(0x4f9dff, 1.5);
     pink.position.set(-3, 1.5, 1);
     blue.position.set(3, 2, 0.5);
     this.scene.add(this.sky, pink, blue);
@@ -82,7 +82,7 @@ export class Scene {
 
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.34, 0.5, 0.9); // works at half resolution
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.36, 0.6, 0.88); // works at half resolution
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(new ShaderPass(GRADE));
@@ -137,6 +137,7 @@ export class Scene {
     this.fps = `${Math.round(this.#frames / this.#frameTime)} FPS, quality ${3 - this.#tier} of 3`;
     if (!this.#pinned && this.#tier < 2 && this.#frames / this.#frameTime < MIN_FPS) {
       this.#tier++;
+      if (this.#tier === 2) for (const extra of [this.city.hazes, this.city.wakes, ...this.backdrop.mists]) extra.visible = false;
       if (this.#tier === 2) this.bloom.enabled = false;
       this.#resize();
     }
@@ -151,7 +152,7 @@ export class Scene {
       this.onThunder();
     }
     this.#flash *= Math.exp(-dt * 3.2);
-    this.sky.intensity = 1.0 + this.#flash * 2;
+    this.sky.intensity = 1.15 + this.#flash * 2;
   }
 
   render(telemetry, realDt) {
@@ -168,7 +169,7 @@ export class Scene {
     this.#placeGhost(dt);
     this.#weather(dt);
 
-    this.#focus.set(FLIGHT_X(this.z - 4) * 0.85 + FLIGHT_X(this.z) * 0.15, this.#altitude + 1.3, this.z - LOOK_AHEAD);
+    this.#focus.set(FLIGHT_X(this.z - 4) * 0.85 + FLIGHT_X(this.z) * 0.15, this.#altitude + 2.6, this.z - LOOK_AHEAD);
     this.camera.position.set(FLIGHT_X(this.z + 3) + CAMERA.x, this.#altitude + CAMERA.y * this.#reach, this.z + CAMERA.z * this.#reach);
     this.camera.lookAt(this.#focus);
     this.backdrop.update(dt, this.camera, this.#flash);
