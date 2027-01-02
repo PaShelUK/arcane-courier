@@ -102,6 +102,20 @@ function openLog(result = '', earned = []) {
 }
 $('open-log').addEventListener('click', () => openLog());
 
+// --- Full screen ---------------------------------------------------------
+
+// The home screen app is already full screen, and the preview is not allowed to be.
+const canFullScreen = document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen)').matches;
+const goFullScreen = () => document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+$('fullscreen').hidden = !canFullScreen;
+$('fullscreen').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else goFullScreen().catch(() => say('This browser would not go full screen.'));
+});
+document.addEventListener('fullscreenchange', () => {
+  $('fullscreen').textContent = document.fullscreenElement ? 'Leave full screen' : 'Go full screen';
+});
+
 // --- Sensors ------------------------------------------------------------
 
 const STATUS_TEXT = {
@@ -225,7 +239,7 @@ $('check').addEventListener('close', () => {
   });
   document.body.dataset.screen = 'ride';
   say('');
-  document.documentElement.requestFullscreen?.().catch(() => {}); // nice to have
+  if (canFullScreen && !document.fullscreenElement) goFullScreen().catch(() => {}); // nice to have
   keepAwake().then((ok) => { awake = ok; });
 });
 
@@ -253,7 +267,6 @@ function finish(summary) {
   ride = null;
   letSleep();
   if ($('ask').open) $('ask').close();
-  if (document.fullscreenElement) document.exitFullscreen();
   document.body.dataset.screen = 'menu';
   showBank();
   const result = `${desk ? 'Desk test' : 'Shift'} over: ${Math.round(record.minutes)} min, ${summary.distanceKm.toFixed(1)} km.`;
