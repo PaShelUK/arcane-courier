@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { parseCsc, parseHeartRate, CrankCounter } from '../src/shell/parsers.js';
 import { Telemetry, zoneFromBpm } from '../src/shell/telemetry.js';
 import { RideStats, weeklyMinutes, achievements, compareWithLast, pulseTrend } from '../src/shell/log.js';
@@ -139,7 +140,7 @@ test('achievements: earned at the right moment, not before', () => {
   assert.equal(compareWithLast([ride(1)]), '');
 });
 
-test('every spoken line is under ten words, has a known speaker and its own recording name', () => {
+test('every spoken line is under ten words, has a known speaker and its own recording', () => {
   const all = [...Object.values(BONUS), ...PASSED, ...PASSED_BY];
   for (let n = 0; n < CHAPTER_COUNT; n++) {
     const { intro, scenes } = chapter(n);
@@ -149,6 +150,8 @@ test('every spoken line is under ten words, has a known speaker and its own reco
   for (const { who, words } of all) {
     assert.ok(who, words);
     assert.ok(words.split(/\s+/).length < 10, words);
+    const clip = new URL(`../src/cartridges/courier/voices/${clipName({ who, words })}.mp3`, import.meta.url);
+    assert.ok(existsSync(clip), `no recording: ${words}`);
   }
   const distinct = new Set(all.map((l) => `${l.who} ${l.words}`));
   assert.equal(new Set(all.map(clipName)).size, distinct.size);

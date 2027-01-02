@@ -12,6 +12,8 @@ export class CourierAudio {
     this.master.gain.setValueAtTime(0, ctx.currentTime);
     this.master.gain.linearRampToValueAtTime(0.8, ctx.currentTime + 2);
     this.master.connect(this.out).connect(ctx.destination);
+    this.bed = ctx.createGain(); // everything but the voices, so it can dip under them
+    this.bed.connect(this.master);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const samples = this.noise.getChannelData(0);
@@ -24,7 +26,7 @@ export class CourierAudio {
     this.humFilter.type = 'lowpass';
     this.humGain = ctx.createGain();
     this.humGain.gain.value = 0;
-    this.humFilter.connect(this.humGain).connect(this.master);
+    this.humFilter.connect(this.humGain).connect(this.bed);
     this.hum = [1, 1.007, 2.01].map((ratio) => {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
@@ -36,7 +38,7 @@ export class CourierAudio {
     this.whine.type = 'triangle';
     this.whineGain = ctx.createGain();
     this.whineGain.gain.value = 0;
-    this.whine.connect(this.whineGain).connect(this.master);
+    this.whine.connect(this.whineGain).connect(this.bed);
     this.whine.start();
     document.addEventListener('visibilitychange', this.#followVisibility);
   }
@@ -58,7 +60,7 @@ export class CourierAudio {
     filter.frequency.value = frequency;
     const gain = this.ctx.createGain();
     gain.gain.value = level;
-    this.#loop().connect(filter).connect(gain).connect(this.master);
+    this.#loop().connect(filter).connect(gain).connect(this.bed);
   }
 
   setRpm(rpm) {
@@ -85,7 +87,7 @@ export class CourierAudio {
     gain.gain.linearRampToValueAtTime(0.75, t + 1.1);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 5);
     const src = this.#loop();
-    src.connect(filter).connect(gain).connect(this.master);
+    src.connect(filter).connect(gain).connect(this.bed);
     src.stop(t + 5);
   }
 
@@ -108,6 +110,9 @@ export class CourierAudio {
       src.buffer = buffer;
       src.connect(this.master);
       src.start();
+      const t = this.ctx.currentTime;
+      this.bed.gain.setTargetAtTime(0.4, t, 0.1);
+      this.bed.gain.setTargetAtTime(1, t + buffer.duration, 0.4);
       return buffer.duration + 0.35;
     }
     if (!globalThis.speechSynthesis) return 0;
