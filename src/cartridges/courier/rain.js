@@ -43,7 +43,7 @@ export class Rain {
         }`,
       fragmentShader: `
         varying float vFade;
-        void main() { gl_FragColor = vec4(0.78, 0.7, 0.95, vFade); }`,
+        void main() { gl_FragColor = vec4(0.66, 0.78, 1.0, vFade); }`,
     }));
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);

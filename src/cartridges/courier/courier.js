@@ -18,7 +18,8 @@ export class Courier {
   /** A ghost is the same rider as a pale hologram. It carries no light or trail, so racing one costs little GPU time. */
   constructor(scene, ghost = false) {
     this.ghost = ghost;
-    const holo = new THREE.MeshBasicMaterial({ color: 0x6ff0ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false });
+    // Drawn as a solid so only its nearest surface shows, then added to the picture as light
+    const holo = new THREE.MeshBasicMaterial({ color: 0x0d4753, blending: THREE.AdditiveBlending, fog: false });
     const solid = (color, more) => ghost ? holo : new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.1, ...more });
     const lit = (r, g, b) => ghost ? holo : new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) });
     const leather = solid(0x15131b, { roughness: 0.42 }), paint = solid(0x2a2733, { metalness: 0.75, roughness: 0.26 }), iron = solid(0x111117, { metalness: 0.8, roughness: 0.35 });
@@ -27,6 +28,7 @@ export class Courier {
 
     const mesh = (geo, mat, parent = this.root) => {
       const m = new THREE.Mesh(geo, mat);
+      if (ghost) m.renderOrder = 11; // after the sky
       parent.add(m);
       return m;
     };
@@ -129,14 +131,14 @@ export class Courier {
         void main() {
           vUv = uv;
           vec4 v = viewMatrix * vec4(position, 1.0);
-          v.x += uv.y * mix(0.34, 0.16, smoothstep(0.0, 0.5, uv.x));
+          v.x += uv.y * mix(0.3, 0.42, smoothstep(0.0, 0.6, uv.x));
           gl_Position = projectionMatrix * v;
         }`,
       fragmentShader: `varying vec2 vUv; uniform float time, power;
         void main() {
           float core = 1.0 - abs(vUv.y), beat = 0.85 + 0.15 * sin(vUv.x * 60.0 - time * 30.0);
-          float a = core * core * pow(1.0 - vUv.x, 1.8) * beat;
-          gl_FragColor = vec4(mix(vec3(0.5, 0.1, 1.1), vec3(0.35, 1.5, 2.0), clamp(a * 1.6, 0.0, 1.0)), a * power);
+          float a = core * core * pow(1.0 - vUv.x, 1.2) * beat;
+          gl_FragColor = vec4(mix(vec3(0.12, 0.45, 1.0), vec3(0.35, 1.5, 2.0), clamp(a * 1.6, 0.0, 1.0)), a * power);
         }`,
     });
     this.jets = [-1, 1].map((side) => {
