@@ -17,11 +17,11 @@ button:focus-visible, input:focus-visible, label:has(input[type=radio]:focus-vis
 
 [data-screen=ride] #menu, [data-screen=menu] #hud { display: none; }
 
-#menu { position: fixed; inset: 0 auto 0 0; width: min(460px, 100%); padding: 28px 32px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px;
+#menu { position: fixed; inset: 0 auto 0 0; width: min(460px, 100%); padding: 20px 32px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
   background: linear-gradient(90deg, rgb(14 11 22 / .93) 55%, rgb(14 11 22 / .7) 85%, rgb(14 11 22 / 0)); }
 #menu > :first-child { margin-top: auto; }
 #menu > :last-child { margin-bottom: auto; }
-h1 { font: 400 clamp(64px, 10vw, 104px)/.86 'Tilt Neon', sans-serif; color: #ffe3ec; text-shadow: 0 0 6px var(--pink), 0 0 22px var(--pink), 0 0 60px rgb(255 45 120 / .7); }
+h1 img { display: block; width: clamp(180px, 37vh, 100%); height: auto; }
 #bank, #preview-note, #menu-message { color: var(--soft); }
 #menu-message:empty { display: none; }
 #sensors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -115,7 +115,6 @@ dialog .quiet { background: var(--slate); color: var(--ink); }
 
 @media (max-height: 520px) {
   #menu { width: min(520px, 70%); padding: 14px 24px; gap: 10px; }
-  h1 { font-size: 46px; }
   .pair { min-height: 64px; padding: 8px 12px; }
   #start { min-height: 56px; }
   #duration label { min-height: 52px; }
