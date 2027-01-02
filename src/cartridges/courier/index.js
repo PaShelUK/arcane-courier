@@ -1,10 +1,11 @@
 import { Scene } from './scene.js';
 import { CourierAudio } from './audio.js';
 import { pickContract, WARM_UP_S } from './contracts.js';
-import { chapter } from './story.js';
+import { chapter, BONUS, PASSED, PASSED_BY } from './story.js';
 
 const METRES_PER_REV = 5.5; // a middling road gear: 75 RPM is about 25 km/h
-const CALL_S = 6;
+const CALL_S = 6; // how long a line stays up when nothing follows it
+const FIRST_CALL_S = 2; // lets the rain fade in and the recordings load
 const PASS_CALL_EVERY_S = 120;
 
 /** Ghost traces hold the distance in km at every TRACE_STEP_S of a past ride. */
@@ -33,17 +34,21 @@ export function mount(canvas) {
 
   scene.onThunder = () => shift?.audio.thunder();
 
-  function call(words) {
-    shift.queue.push(words);
+  function call(...lines) {
+    shift.queue.push(...lines);
   }
 
   function radio(realDt) {
-    shift.callLeft -= realDt;
-    if (shift.callLeft > 0) return;
-    shift.callNow = shift.queue.shift() ?? '';
-    if (!shift.callNow) return;
-    shift.callLeft = CALL_S;
-    if (shift.spokenCalls) shift.audio.speak(shift.callNow);
+    shift.callAge += realDt;
+    if (shift.callAge < shift.callGap) return;
+    const line = shift.queue.shift();
+    if (!line) {
+      if (shift.callAge >= CALL_S) shift.callNow = null;
+      return;
+    }
+    shift.callNow = line;
+    shift.callAge = 0;
+    shift.callGap = (shift.spokenCalls && shift.audio.speak(line)) || CALL_S;
   }
 
   function raceGhost() {
@@ -54,7 +59,8 @@ export function mount(canvas) {
     shift.ghostRpm = (recentKm * 1000 / METRES_PER_REV) * (60 / TRACE_STEP_S);
     const ahead = shift.gapM > 10 ? true : shift.gapM < -10 ? false : shift.ahead; // 10 m either way stops flicker
     if (ahead !== shift.ahead && shift.elapsed > 60 && shift.elapsed - shift.passedAt > PASS_CALL_EVERY_S) {
-      call(ahead ? 'You have passed your ghost.' : 'Your ghost just passed you.');
+      const quips = ahead ? PASSED : PASSED_BY;
+      call(quips[shift.passes++ % quips.length]);
       shift.passedAt = shift.elapsed;
     }
     shift.ahead = ahead;
@@ -65,13 +71,13 @@ export function mount(canvas) {
     if (shift.elapsed < WARM_UP_S || shift.contractS >= contract.minutes * 60) return;
     if (!shift.contractOpen) {
       shift.contractOpen = true;
-      call(contract.call);
+      call(contract.climb ? BONUS.climb : BONUS.open);
     }
     // Judge the figure the rider sees, or 79.6 reads as 80 on screen but does not count.
     const shown = Math.round(smoothedRpm);
     if (shown < contract.lo || shown > contract.hi) return;
     shift.contractS += dt;
-    if (shift.contractS >= contract.minutes * 60) call('Bonus earned. Nice riding.');
+    if (shift.contractS >= contract.minutes * 60) call(BONUS.earned);
   }
 
   function endShift() {
@@ -91,12 +97,14 @@ export function mount(canvas) {
   return {
     startShift({ durationMinutes, ghost, ridesSoFar, usualRpm, finishedShifts, spokenCalls }) {
       const story = chapter(finishedShifts);
+      const audio = new CourierAudio();
+      if (spokenCalls) audio.load([...story.intro, ...story.scenes.flatMap((s) => s.lines), ...Object.values(BONUS), ...PASSED, ...PASSED_BY]);
       scene.setRiding(true);
       shift = {
-        lengthS: durationMinutes * 60, elapsed: 0, distanceKm: 0, audio: new CourierAudio(), spokenCalls,
-        ghost, gapM: 0, ghostRpm: 0, ahead: true, passedAt: 0,
+        lengthS: durationMinutes * 60, elapsed: 0, distanceKm: 0, audio, spokenCalls,
+        ghost, gapM: 0, ghostRpm: 0, ahead: true, passedAt: 0, passes: 0,
         contract: pickContract(ridesSoFar, usualRpm), contractS: 0, contractOpen: false,
-        story, calls: [...story.calls], queue: [`Chapter ${story.number}. ${story.title}.`], callNow: '', callLeft: 0,
+        story, scenes: [...story.scenes], queue: [...story.intro], callNow: null, callAge: 0, callGap: FIRST_CALL_S,
       };
     },
     update(telemetry, realDt) {
@@ -105,7 +113,7 @@ export function mount(canvas) {
         shift.elapsed += dt;
         shift.distanceKm += (telemetry.smoothedRpm / 60) * dt * METRES_PER_REV / 1000;
         shift.audio.setRpm(telemetry.smoothedRpm);
-        while (shift.calls.length && shift.elapsed >= shift.calls[0].at * shift.lengthS) call(shift.calls.shift().words);
+        while (shift.scenes.length && shift.elapsed >= shift.scenes[0].at * shift.lengthS) call(...shift.scenes.shift().lines);
         raceGhost();
         workContract(telemetry, dt);
         radio(realDt);

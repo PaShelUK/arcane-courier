@@ -1,7 +1,12 @@
-/** Everything here is synthesised: rain hiss, thunder rumble and a turbine that follows cadence. */
+import { clipName } from './story.js';
+
+const CLIPS = import.meta.glob('./voices/*.mp3', { eager: true, query: '?url', import: 'default' });
+
+/** Rain hiss, thunder rumble and a turbine that follows cadence are synthesised; the voices are recordings. */
 export class CourierAudio {
   constructor() {
     const ctx = (this.ctx = new AudioContext());
+    this.clips = new Map();
     this.out = ctx.createDynamicsCompressor();
     this.master = ctx.createGain();
     this.master.gain.setValueAtTime(0, ctx.currentTime);
@@ -84,14 +89,34 @@ export class CourierAudio {
     src.stop(t + 5);
   }
 
-  /** Uses the device's own voice, so there is nothing to download. Silent where there is none. */
-  speak(words) {
-    if (!globalThis.speechSynthesis) return;
-    const line = new SpeechSynthesisUtterance(words.replace('RPM', 'R P M').replace('+', ' or more'));
+  /** Fetched up front, so a wifi drop mid-ride does not lose the story. */
+  load(lines) {
+    for (const line of lines) {
+      const name = clipName(line);
+      const url = CLIPS[`./voices/${name}.mp3`];
+      if (!url) continue;
+      fetch(url).then((r) => r.arrayBuffer()).then((data) => this.ctx.decodeAudioData(data))
+        .then((buffer) => this.clips.set(name, buffer)).catch(() => {}); // speak() has a fallback
+    }
+  }
+
+  /** Plays the recording and returns the seconds until the next line, or falls back to the device's own voice. */
+  speak({ who, words }) {
+    const buffer = this.clips.get(clipName({ who, words }));
+    if (buffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(this.master);
+      src.start();
+      return buffer.duration + 0.35;
+    }
+    if (!globalThis.speechSynthesis) return 0;
+    const line = new SpeechSynthesisUtterance(words);
     line.lang = 'en-GB';
     line.rate = 0.95;
     line.pitch = 0.8;
     speechSynthesis.speak(line);
+    return 0;
   }
 
   close() {
