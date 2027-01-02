@@ -1,4 +1,4 @@
-/** Everything here is synthesised: rain hiss, thunder rumble and a furnace hum that follows cadence. */
+/** Everything here is synthesised: rain hiss, thunder rumble and a turbine that follows cadence. */
 export class CourierAudio {
   constructor() {
     const ctx = (this.ctx = new AudioContext());
@@ -13,7 +13,7 @@ export class CourierAudio {
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
     this.#hiss('highpass', 1800, 0.05);
-    this.#hiss('bandpass', 520, 0.07); // heavier drops drumming on slate
+    this.#hiss('bandpass', 520, 0.07); // heavier drops drumming on the bike
 
     this.humFilter = ctx.createBiquadFilter();
     this.humFilter.type = 'lowpass';
@@ -27,6 +27,12 @@ export class CourierAudio {
       osc.start();
       return { osc, ratio };
     });
+    this.whine = ctx.createOscillator(); // the turbine's thin upper note
+    this.whine.type = 'triangle';
+    this.whineGain = ctx.createGain();
+    this.whineGain.gain.value = 0;
+    this.whine.connect(this.whineGain).connect(this.master);
+    this.whine.start();
     document.addEventListener('visibilitychange', this.#followVisibility);
   }
 
@@ -54,6 +60,8 @@ export class CourierAudio {
     const t = this.ctx.currentTime;
     const base = 38 + rpm * 0.42;
     for (const { osc, ratio } of this.hum) osc.frequency.setTargetAtTime(base * ratio, t, 0.15);
+    this.whine.frequency.setTargetAtTime(190 + rpm * 4.5, t, 0.4);
+    this.whineGain.gain.setTargetAtTime(rpm < 1 ? 0 : 0.004 + (rpm / 130) * 0.014, t, 0.4);
     this.humFilter.frequency.setTargetAtTime(120 + rpm * 5, t, 0.2);
     this.humGain.gain.setTargetAtTime(rpm < 1 ? 0 : 0.04 + (rpm / 130) * 0.13, t, 0.3);
   }

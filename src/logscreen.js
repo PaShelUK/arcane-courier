@@ -85,7 +85,7 @@ function rideRow(r) {
   const facts = [`${r.distanceKm.toFixed(1)} km`];
   if (r.avgRpm) facts.push(`${Math.round(r.avgRpm)} RPM average`);
   if (r.avgBpm) facts.push(`${Math.round(r.avgBpm)} BPM average, ${Math.round(r.peakBpm)} peak`);
-  if (r.contractDone) facts.push('contract complete');
+  if (r.contractDone) facts.push('bonus earned');
   if (r.hardMinutes >= 1) facts.push(`${Math.round(r.hardMinutes)} min working hard`);
   const short = r.minutes < r.plannedMinutes - 0.05 ? ` of ${r.plannedMinutes}` : '';
   li.append(

@@ -131,7 +131,7 @@ test('achievements: earned at the right moment, not before', () => {
   assert.deepEqual(earned([ride(1)]), ['First Night Out']);
   assert.ok(earned([ride(5), ride(7), ride(9)]).includes('Three-Night Week'));
   assert.ok(!earned([ride(3), ride(4), ride(5)]).includes('Three-Night Week')); // spans two weeks
-  assert.ok(earned([ride(1), ride(8), ride(15), ride(22)]).includes('Regular on the Rota'));
+  assert.ok(earned([ride(1), ride(8), ride(15), ride(22)]).includes('Regular Shift'));
   assert.ok(earned([ride(1), ride(11)]).includes('Back on Shift'));
   assert.ok(earned([ride(1), ride(2, { distanceKm: 10.5 })]).includes('Beat the Old Route'));
   assert.ok(!earned([ride(1), ride(2, { distanceKm: 20, plannedMinutes: 60, minutes: 60 })]).includes('Beat the Old Route'));
@@ -139,7 +139,7 @@ test('achievements: earned at the right moment, not before', () => {
   assert.equal(compareWithLast([ride(1)]), '');
 });
 
-test('every radio call is under ten words, contracts included', () => {
+test('every radio call is under ten words, bonuses included', () => {
   const words = (line) => line.trim().split(/\s+/).length;
   for (let n = 0; n < CHAPTER_COUNT; n++) {
     const { calls } = chapter(n);

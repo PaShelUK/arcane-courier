@@ -17,7 +17,7 @@ export function pickContract(ridesSoFar, usualRpm) {
   const c = { hi: Infinity, climb: false, ...list[ridesSoFar % list.length] };
   c.target = c.hi === Infinity ? `${c.lo}+ RPM` : `${c.lo} to ${c.hi} RPM`;
   c.call = c.climb
-    ? `Contract: knob up, ${c.target}, ${c.minutes} minutes.`
-    : `Contract: ${c.minutes} ${c.minutes === 1 ? 'minute' : 'minutes'} at ${c.target}.`;
+    ? `Bonus: knob up, ${c.target}, ${c.minutes} minutes.`
+    : `Bonus: ${c.minutes} ${c.minutes === 1 ? 'minute' : 'minutes'} at ${c.target}.`;
   return c;
 }

@@ -1,6 +1,6 @@
-# Night-Shift Courier
+# Still Hot
 
-A hands-free spin bike game for Chrome on Android. Cadence and heart rate arrive over Bluetooth.
+A hands-free spin bike game for Chrome on Android: you deliver pizza by hover bike over a neon city. Cadence and heart rate arrive over Bluetooth.
 
 ```
 npm install
@@ -26,6 +26,6 @@ Pushing to `main` publishes it with GitHub Pages (Settings > Pages > Source: Git
 - Achievements live in `src/shell/log.js` and are recalculated from the saved rides, so their rules can change safely.
 - A ride is checkpointed every 10 seconds and recovered on the next load if Chrome was closed.
 - Each finished ride becomes the ghost for that shift length. Desk tests race their own ghosts.
-- Contracts (`contracts.js`) and radio chapters (`story.js`) belong to the cartridge; one of each per shift.
+- Shift bonuses (`contracts.js`) and radio chapters (`story.js`) belong to the cartridge; one of each per shift.
 - Quality steps down when frames average below 45 FPS. The Desk test button shows the current rate. Add `?quality=high` to stop that.
 - Deliveries, brass marks and cartridge trophies return zero until their rules are specified.

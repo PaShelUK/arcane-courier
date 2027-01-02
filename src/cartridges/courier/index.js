@@ -71,7 +71,7 @@ export function mount(canvas) {
     const shown = Math.round(smoothedRpm);
     if (shown < contract.lo || shown > contract.hi) return;
     shift.contractS += dt;
-    if (shift.contractS >= contract.minutes * 60) call('Contract complete. Fine work.');
+    if (shift.contractS >= contract.minutes * 60) call('Bonus earned. Nice riding.');
   }
 
   function endShift() {
